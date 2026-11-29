@@ -157,11 +157,13 @@ public sealed class LoginEndpointTests
             services.RemoveAll<ISupabaseLogin>();
             services.RemoveAll<ILoginProfileRepository>();
             services.RemoveAll<ILoginJwtGate>();
+            services.RemoveAll<IExplicitReauthenticationStore>();
             services.AddSingleton<IAuthRateLimitGate>(new TestGate(rateAllowed, failure == "redis"));
             services.AddSingleton<ISupabaseLogin>(new TestProvider(provider ?? Verified, failure == "provider"));
             services.AddSingleton<ILoginProfileRepository>(new TestProfiles(
                 missingProfile ? null : profile ?? Active, failure == "profile"));
             services.AddSingleton<ILoginJwtGate>(new TestJwtGate(failure == "jwt"));
+            services.AddSingleton<IExplicitReauthenticationStore>(new TestReauthentication());
         }));
 
     private sealed class TestGate(bool allowed, bool fail) : IAuthRateLimitGate
@@ -192,5 +194,14 @@ public sealed class LoginEndpointTests
             CancellationToken cancellationToken) => fail
                 ? throw new InvalidOperationException("test-only-jwt internal validation detail")
                 : Task.FromResult(true);
+    }
+
+    private sealed class TestReauthentication : IExplicitReauthenticationStore
+    {
+        public Task MarkAsync(string accessToken, long expiresIn, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<bool> IsRecentAsync(string accessToken, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 }

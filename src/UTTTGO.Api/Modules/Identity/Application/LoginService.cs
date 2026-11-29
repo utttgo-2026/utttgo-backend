@@ -16,7 +16,8 @@ public sealed class LoginService(
     IAuthRateLimitGate rateLimit,
     ISupabaseLogin supabase,
     ILoginProfileRepository profiles,
-    ILoginJwtGate jwtGate) : ILoginService
+    ILoginJwtGate jwtGate,
+    IExplicitReauthenticationStore? reauthentication = null) : ILoginService
 {
     public async Task<LoginResult> LoginAsync(string email, string password, CancellationToken cancellationToken)
     {
@@ -62,6 +63,9 @@ public sealed class LoginService(
                     !string.Equals(profile.Email, identity.Email, StringComparison.OrdinalIgnoreCase))
                     return new LoginResult(LoginOutcome.InvalidCredentials);
             }
+
+            if (reauthentication is not null)
+                await reauthentication.MarkAsync(identity.AccessToken, identity.ExpiresIn, cancellationToken);
 
             return new LoginResult(LoginOutcome.Success,
                 new LoginResponse(identity.AccessToken, identity.ExpiresIn, "Bearer",

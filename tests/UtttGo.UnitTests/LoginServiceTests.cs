@@ -25,6 +25,18 @@ public sealed class LoginServiceTests
     }
 
     [Fact]
+    public async Task SuccessfulPasswordLoginMarksTheExactAccessTokenAsReauthenticated()
+    {
+        var reauthentication = new RecordingReauthentication();
+        var result = await CreateService(Authenticated, Active, reauthentication)
+            .LoginAsync(Email, "private-password", default);
+
+        result.Outcome.Should().Be(LoginOutcome.Success);
+        reauthentication.Token.Should().Be(Token);
+        reauthentication.ExpiresIn.Should().Be(3600);
+    }
+
+    [Fact]
     public async Task ConfirmedPendingBuyerIsActivatedAndCanLogIn()
     {
         var profiles = new ActivatingProfiles(Active with { AccountStatus = "PendingEmailVerification" });
@@ -227,8 +239,9 @@ public sealed class LoginServiceTests
         new LoginRequestValidator().Validate(request).IsValid.Should().BeFalse();
     }
 
-    private static LoginService CreateService(SupabaseLoginResult provider, LocalLoginProfile? profile) =>
-        new(new TestGate(), new TestSupabase(provider), new TestProfiles(profile), new TestJwtGate());
+    private static LoginService CreateService(SupabaseLoginResult provider, LocalLoginProfile? profile,
+        IExplicitReauthenticationStore? reauthentication = null) =>
+        new(new TestGate(), new TestSupabase(provider), new TestProfiles(profile), new TestJwtGate(), reauthentication);
 
     private sealed class TestGate(bool allowed = true, bool throws = false) : IAuthRateLimitGate
     {
@@ -271,5 +284,21 @@ public sealed class LoginServiceTests
     {
         public Task<bool> IsValidAndNotRevokedAsync(string token, string subject, CancellationToken cancellationToken) =>
             throws ? throw new ExternalDependencyUnavailableException() : Task.FromResult(valid);
+    }
+
+    private sealed class RecordingReauthentication : IExplicitReauthenticationStore
+    {
+        public string? Token { get; private set; }
+        public long ExpiresIn { get; private set; }
+
+        public Task MarkAsync(string accessToken, long expiresIn, CancellationToken cancellationToken)
+        {
+            Token = accessToken;
+            ExpiresIn = expiresIn;
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> IsRecentAsync(string accessToken, CancellationToken cancellationToken) =>
+            Task.FromResult(string.Equals(Token, accessToken, StringComparison.Ordinal));
     }
 }
