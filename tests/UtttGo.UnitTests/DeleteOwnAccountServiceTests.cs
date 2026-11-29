@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using FluentAssertions;
 using UTTTGO.Api.Modules.Catalog.Application;
 using UTTTGO.Api.Modules.Identity.Application;
@@ -108,6 +109,25 @@ public sealed class DeleteOwnAccountServiceTests
     }
 
     [Fact]
+    public async Task RecentIssuedAtIsAcceptedWhenAuthTimeIsMissing()
+    {
+        var dependencies = new Dependencies(Active);
+        var result = await dependencies.Service.DeleteAsync(TokenWithoutAuthTime(), OperationId(), Proof(), default);
+
+        result.Outcome.Should().Be(DeleteOwnAccountOutcome.Success);
+    }
+
+    [Fact]
+    public async Task OldIssuedAtIsRejectedWhenAuthTimeIsMissing()
+    {
+        var dependencies = new Dependencies(Active);
+        var result = await dependencies.Service.DeleteAsync(TokenWithoutAuthTime(false), OperationId(), Proof(), default);
+
+        result.Outcome.Should().Be(DeleteOwnAccountOutcome.Unauthorized);
+        dependencies.Operations.Items.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task CatalogFailureLeavesARecoverableOperation()
     {
         var dependencies = new Dependencies(Active) { Catalog = new Catalog { ThrowOnPause = true } };
@@ -169,12 +189,25 @@ public sealed class DeleteOwnAccountServiceTests
 
     private static string Token(bool recent = true)
     {
+        return CreateToken(recent, includeAuthTime: true);
+    }
+
+    private static string TokenWithoutAuthTime(bool recent = true) => CreateToken(recent, includeAuthTime: false);
+
+    private static string CreateToken(bool recent, bool includeAuthTime)
+    {
+        var issuedAt = recent ? DateTimeOffset.UtcNow : DateTimeOffset.UtcNow.AddMinutes(-20);
+        var claims = new List<Claim>
+        {
+            new(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, "subject-1"),
+            new(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti, "jti-1"),
+            new(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Iat, issuedAt.ToUnixTimeSeconds().ToString())
+        };
+        if (includeAuthTime)
+            claims.Add(new("auth_time", issuedAt.ToUnixTimeSeconds().ToString()));
         var token = new JwtSecurityToken(issuer: "tests", audience: "tests", claims:
-             [new(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, "subject-1"),
-              new(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti, "jti-1"),
-              new("auth_time", (recent ? DateTimeOffset.UtcNow : DateTimeOffset.UtcNow.AddMinutes(-20))
-                  .ToUnixTimeSeconds().ToString())],
-            expires: DateTime.UtcNow.AddMinutes(5));
+             claims,
+             expires: DateTime.UtcNow.AddMinutes(5));
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
