@@ -117,10 +117,12 @@ public sealed class LoginSecurityTests
             services.RemoveAll<ISupabaseLogin>();
             services.RemoveAll<ILoginProfileRepository>();
             services.RemoveAll<ILoginJwtGate>();
+            services.RemoveAll<IExplicitReauthenticationStore>();
             services.AddSingleton<IAuthRateLimitGate>(new AllowedGate());
             services.AddSingleton<ISupabaseLogin>(new ProviderDouble(provider));
             services.AddSingleton<ILoginProfileRepository>(new ProfileDouble(profile));
             services.AddSingleton<ILoginJwtGate>(new JwtDouble(jwtAllowed));
+            services.AddSingleton<IExplicitReauthenticationStore>(new TestReauthentication());
         }));
 
     private sealed class AllowedGate : IAuthRateLimitGate
@@ -144,6 +146,15 @@ public sealed class LoginSecurityTests
     {
         public Task<bool> IsValidAndNotRevokedAsync(string token, string subject, CancellationToken cancellationToken) =>
             Task.FromResult(valid);
+    }
+
+    private sealed class TestReauthentication : IExplicitReauthenticationStore
+    {
+        public Task MarkAsync(string accessToken, long expiresIn, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<bool> IsRecentAsync(string accessToken, CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 
     private sealed class CapturingLoggerProvider : ILoggerProvider

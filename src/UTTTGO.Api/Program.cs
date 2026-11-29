@@ -166,6 +166,7 @@ builder.Services.AddScoped<ILoginJwtGate, RedisJwtGate>();
 builder.Services.AddScoped<ILogoutService, LogoutService>();
 builder.Services.AddScoped<ISupabaseSessionRevoker, SupabaseSessionRevoker>();
 builder.Services.AddSingleton<IJwtRevocationStore, RedisJwtRevocationStore>();
+builder.Services.AddSingleton<IExplicitReauthenticationStore, RedisExplicitReauthenticationStore>();
 builder.Services.AddScoped<IValidatedJwtSubjectReader, ValidatedJwtSubjectReader>();
 builder.Services.AddScoped<ISupabaseSessionIdentity>(services => services.GetRequiredService<SupabaseAuthClient>());
 builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();

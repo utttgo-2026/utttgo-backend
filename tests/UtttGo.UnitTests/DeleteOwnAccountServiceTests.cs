@@ -128,6 +128,16 @@ public sealed class DeleteOwnAccountServiceTests
     }
 
     [Fact]
+    public async Task FreshTokenWithoutExplicitPasswordReauthenticationIsRejected()
+    {
+        var dependencies = new Dependencies(Active) { Reauthentication = new ExplicitReauthentication(false) };
+        var result = await dependencies.Service.DeleteAsync(Token(), OperationId(), Proof(), default);
+
+        result.Outcome.Should().Be(DeleteOwnAccountOutcome.Unauthorized);
+        dependencies.Operations.Items.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task CatalogFailureLeavesARecoverableOperation()
     {
         var dependencies = new Dependencies(Active) { Catalog = new Catalog { ThrowOnPause = true } };
@@ -226,8 +236,9 @@ public sealed class DeleteOwnAccountServiceTests
         public DeviceTokens DeviceTokens { get; set; } = new();
         public Operations Operations { get; } = new();
         public IAccountDeletionFence Fence { get; set; } = new AccountDeletionFenceDouble();
+        public ExplicitReauthentication Reauthentication { get; set; } = new(true);
         public DeleteOwnAccountService Service => new(Profiles, Accounts, Orders, Catalog, Revocations, Supabase,
-            Media, Operations, Fence, DeviceTokens);
+            Media, Operations, Fence, Reauthentication, DeviceTokens);
     }
 
     private sealed class Profiles(AuthenticatedLocalProfileOutcome outcome, LocalLoginProfile? profile = null)
@@ -280,6 +291,15 @@ public sealed class DeleteOwnAccountServiceTests
             Calls++;
             return Task.FromResult(succeeds);
         }
+    }
+
+    private sealed class ExplicitReauthentication(bool recent) : IExplicitReauthenticationStore
+    {
+        public Task MarkAsync(string accessToken, long expiresIn, CancellationToken cancellationToken) =>
+            Task.CompletedTask;
+
+        public Task<bool> IsRecentAsync(string accessToken, CancellationToken cancellationToken) =>
+            Task.FromResult(recent);
     }
 
     private sealed class Supabase : ISupabaseSessionRevoker
