@@ -21,6 +21,7 @@ public sealed class DeleteOwnAccountService(IAuthenticatedLocalProfileReader pro
     IJwtRevocationStore revocations, ISupabaseSessionRevoker supabase,
     IAccountDeletionMedia media, IAccountDeletionOperationStore operations,
     IAccountDeletionFence fence,
+    IExplicitReauthenticationStore reauthentication,
     IDeviceTokenStore? deviceTokens = null) : IDeleteOwnAccountService, IAccountDeletionRecovery
 {
     public async Task<DeleteOwnAccountResult> DeleteAsync(string token, string operationId, string proof,
@@ -41,6 +42,8 @@ public sealed class DeleteOwnAccountService(IAuthenticatedLocalProfileReader pro
         try
         {
             if (!HasRecentAuthentication(parsed))
+                return new(DeleteOwnAccountOutcome.Unauthorized);
+            if (!await reauthentication.IsRecentAsync(token, cancellationToken))
                 return new(DeleteOwnAccountOutcome.Unauthorized);
             var authorization = await profiles.ReadAsync(token, cancellationToken);
             if (authorization.Outcome is AuthenticatedLocalProfileOutcome.Unauthorized or
