@@ -203,7 +203,11 @@ public sealed class DeleteOwnAccountService(IAuthenticatedLocalProfileReader pro
 
     private static bool HasRecentAuthentication(JwtSecurityToken token)
     {
-        var claim = token.Claims.FirstOrDefault(item => item.Type == "auth_time")?.Value;
+        // Supabase password sessions may omit auth_time. In that case iat is the
+        // issuance time of the freshly authenticated access token; keep the same
+        // strict fifteen-minute window and never accept an older token.
+        var claim = token.Claims.FirstOrDefault(item => item.Type == "auth_time")?.Value ??
+            token.Claims.FirstOrDefault(item => item.Type == JwtRegisteredClaimNames.Iat)?.Value;
         return long.TryParse(claim, out var seconds) &&
             DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeSeconds(seconds) <= TimeSpan.FromMinutes(15) &&
             DateTimeOffset.FromUnixTimeSeconds(seconds) <= DateTimeOffset.UtcNow.AddMinutes(1);
