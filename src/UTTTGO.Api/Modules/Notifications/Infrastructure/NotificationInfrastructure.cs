@@ -143,7 +143,13 @@ public sealed class NotificationOutboxDispatcher(MongoStore store, IDeviceTokenS
                 {
                     var message = new NotificationMessage(item.EventType, item.RecipientUserId,
                         "Actualización de pedido", item.EventType == "order.created" ? "Tienes un nuevo pedido." : item.EventType == "order.ready" ? "Tu pedido está listo para recoger." : "Tu pedido tiene una actualización.",
-                        new Dictionary<string, string> { ["eventType"] = item.EventType, ["orderId"] = item.OrderId, ["status"] = item.Status }, item.CorrelationId, item.IdempotencyKey);
+                         new Dictionary<string, string>
+                         {
+                             ["eventType"] = item.EventType,
+                             ["orderId"] = item.OrderId,
+                             ["status"] = item.Status,
+                             ["eventId"] = item.IdempotencyKey
+                         }, item.CorrelationId, item.IdempotencyKey);
                     result = await sender.SendAsync(message, tokens.Unprotect(device.ProtectedToken), ct);
                 }
                 catch { result = new(NotificationSendStatus.TransientFailure); }

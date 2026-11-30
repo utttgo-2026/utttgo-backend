@@ -1,5 +1,6 @@
 using UTTTGO.Api.Modules.Catalog.Application;
 using UTTTGO.Api.Modules.Identity.Application;
+using UTTTGO.Api.Modules.Notifications.Application;
 using UTTTGO.Api.Modules.Orders.Contracts;
 
 namespace UTTTGO.Api.Modules.Orders.Application;
@@ -30,7 +31,8 @@ public sealed record ConfirmDeliveryResult(ConfirmDeliveryOutcome Outcome,
 
 public sealed class ConfirmDeliveryService(IAuthenticatedLocalProfileReader profiles,
     IOrdersRateLimitGate rateLimit, IOrderRepository orders, ICatalogOrderProducts catalog,
-    IOrderAuditWriter audit, ILogger<ConfirmDeliveryService> logger) : IConfirmDeliveryService
+    IOrderAuditWriter audit, ILogger<ConfirmDeliveryService> logger,
+    INotificationEventPublisher? notifications = null) : IConfirmDeliveryService
 {
     public async Task<ConfirmDeliveryResult> ConfirmAsync(string token, string orderId,
         DeliveryConfirmationRequest request, string correlationId, CancellationToken cancellationToken)
@@ -92,6 +94,21 @@ public sealed class ConfirmDeliveryService(IAuthenticatedLocalProfileReader prof
             }
 
             await WriteAuditAsync(updated, profile.Id, correlationId, cancellationToken);
+            try
+            {
+                if (notifications is not null)
+                {
+                    await notifications.PublishAsync("order.status.changed", updated.BuyerUserId,
+                        updated.OrderId, updated.Status, correlationId,
+                        NotificationEventKeys.For("order.status.changed", updated.OrderId, updated.Status),
+                        cancellationToken);
+                }
+            }
+            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                logger.LogWarning("Notification outbox could not record delivery confirmation {OrderId}.",
+                    updated.OrderId);
+            }
 
             return new(ConfirmDeliveryOutcome.Delivered, new DeliveryConfirmationResponse(updated.OrderId,
                 updated.Status, updated.DeliveredAt, updated.Version));

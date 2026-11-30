@@ -37,6 +37,17 @@ public sealed class LogoutService(
 
         try
         {
+            var profile = profiles is null ? null : await profiles.ReadAsync(token, cancellationToken);
+            if (deviceTokens is not null && profile?.Profile is not null)
+                await deviceTokens.RemoveForUserAsync(profile.Profile.Id, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return new(LogoutOutcome.Unavailable);
+        }
+
+        try
+        {
             if (!await revocations.TryRevokeAsync(revocationId, ttl, cancellationToken))
                 return new(LogoutOutcome.Unauthorized);
         }
@@ -45,13 +56,6 @@ public sealed class LogoutService(
             return new(LogoutOutcome.Unavailable);
         }
 
-        try
-        {
-            var profile = profiles is null ? null : await profiles.ReadAsync(token, cancellationToken);
-            if (deviceTokens is not null && profile?.Profile is not null)
-                await deviceTokens.RemoveForUserAsync(profile.Profile.Id, cancellationToken);
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested) { }
         await supabase.RevokeGloballyAsync(token, cancellationToken);
         return new(LogoutOutcome.Success);
     }
