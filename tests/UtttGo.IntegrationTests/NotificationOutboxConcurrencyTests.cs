@@ -49,14 +49,48 @@ public sealed class NotificationOutboxConcurrencyTests
         (await collection.Find(x => x.Id == eventId).SingleAsync()).ProcessingStatus.Should().Be("Sent");
     }
 
+    [Fact]
+    public async Task DispatcherIncludesStableEventIdInMessageData()
+    {
+        await using var host = await EndToEndHost.StartAsync();
+        var mongo = host.Services.GetRequiredService<UTTTGO.Api.Shared.Infrastructure.MongoStore>();
+        var collection = host.Database.GetCollection<NotificationOutboxDocument>("notificationOutbox");
+        const string eventId = "order.status.changed:order-2:Delivered";
+        await collection.InsertOneAsync(new NotificationOutboxDocument
+        {
+            Id = ObjectId.GenerateNewId(),
+            EventType = "order.status.changed",
+            RecipientUserId = "buyer-user",
+            OrderId = "order-2",
+            Status = "Delivered",
+            CorrelationId = "correlation",
+            IdempotencyKey = eventId,
+            ProcessingStatus = "Pending",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        var sender = new RecordingSender();
+        var tokens = new RecordingTokens();
+        var dispatcher = new NotificationOutboxDispatcher(mongo, tokens, sender,
+            NullLogger<NotificationOutboxDispatcher>.Instance);
+        await dispatcher.StartAsync(CancellationToken.None);
+
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        await dispatcher.StopAsync(CancellationToken.None);
+
+        sender.Message!.Data["eventId"].Should().Be(eventId);
+    }
+
     private sealed class RecordingSender : INotificationSender
     {
         public int Messages;
+        public NotificationMessage? Message;
 
         public Task<NotificationSendResult> SendAsync(NotificationMessage message, string token,
             CancellationToken cancellationToken)
         {
             Interlocked.Increment(ref Messages);
+            Message = message;
             return Task.FromResult(new NotificationSendResult(NotificationSendStatus.Sent));
         }
     }

@@ -26,10 +26,10 @@ public sealed class OrderDeliveryTokenTests
 
     private static ConfirmDeliveryService ConfirmService(OrdersRepository orders, OrdersAuditWriter audit,
         CatalogOrderProducts catalog, OrdersRateLimitGate? gate = null,
-        AuthenticatedProfileDouble? profile = null) =>
+        AuthenticatedProfileDouble? profile = null, NotificationPublisher? notifications = null) =>
         new(profile ?? new AuthenticatedProfileDouble { Profile = OrderFixtures.SellerActor() },
             gate ?? new OrdersRateLimitGate(), orders, catalog, audit,
-            NullLogger<ConfirmDeliveryService>.Instance);
+            NullLogger<ConfirmDeliveryService>.Instance, notifications);
 
     private static string ReadyOrderToken() => "delivery-token-value-1234567890";
 
@@ -135,6 +135,27 @@ public sealed class OrderDeliveryTokenTests
         catalog.CommitCalls.Should().Be(1);
         audit.Records.Should().ContainSingle(record => record.Action == "DeliveryConfirmed" &&
             record.ActorRole == "seller" && record.ToStatus == OrderStatus.Delivered);
+    }
+
+    [Fact]
+    public async Task BuyerGetsNotificationWhenDeliveryIsConfirmed()
+    {
+        var token = ReadyOrderToken();
+        var orders = RepositoryWith(OrderFixtures.Order(status: OrderStatus.Ready,
+            deliveryTokenHash: OrderDeliveryToken.Hash(token),
+            deliveryTokenExpiresAt: DateTime.UtcNow.AddMinutes(15)));
+        var audit = new OrdersAuditWriter();
+        var catalog = new CatalogOrderProducts();
+        var notifications = new NotificationPublisher();
+
+        var result = await ConfirmService(orders, audit, catalog, notifications: notifications).ConfirmAsync(
+            "token", OrderFixtures.OrderId, new DeliveryConfirmationRequest { Token = token }, "correlation",
+            CancellationToken.None);
+
+        result.Outcome.Should().Be(ConfirmDeliveryOutcome.Delivered);
+        notifications.Events.Should().ContainSingle().Which.Should().Be(
+            ("order.status.changed", OrderFixtures.BuyerUserId, OrderFixtures.OrderId,
+                OrderStatus.Delivered, $"order.status.changed:{OrderFixtures.OrderId}:{OrderStatus.Delivered}"));
     }
 
     [Fact]

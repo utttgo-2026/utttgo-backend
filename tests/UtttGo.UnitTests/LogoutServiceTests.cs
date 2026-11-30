@@ -4,6 +4,7 @@ using System.Text;
 using FluentAssertions;
 using Microsoft.IdentityModel.Tokens;
 using UTTTGO.Api.Modules.Identity.Application;
+using UTTTGO.Api.Modules.Notifications.Application;
 using Xunit;
 
 namespace UtttGo.UnitTests;
@@ -106,8 +107,34 @@ public sealed class LogoutServiceTests
         revoker.Calls.Should().Be(0);
     }
 
-    private static LogoutService Service(Store store, Revoker? revoker = null) =>
-        new(new Gate(true), store, revoker ?? new Revoker());
+    [Fact]
+    public async Task DeviceTokensAreRemovedBeforeJwtRevocation()
+    {
+        var devices = new Devices();
+        var store = new Store(true, () => devices.Removed);
+        var result = await Service(store, devices: devices, profiles: new Profiles())
+            .LogoutAsync(Token("ordered-logout", DateTime.UtcNow.AddMinutes(5)), default);
+
+        result.Outcome.Should().Be(LogoutOutcome.Success);
+        devices.UserId.Should().Be("profile-1");
+        store.SawTokensRemoved.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task DeviceTokenCleanupFailureDoesNotRevokeJwt()
+    {
+        var store = new Store(true);
+        var devices = new Devices { Failure = true };
+        var result = await Service(store, devices: devices, profiles: new Profiles())
+            .LogoutAsync(Token("cleanup-failure", DateTime.UtcNow.AddMinutes(5)), default);
+
+        result.Outcome.Should().Be(LogoutOutcome.Unavailable);
+        store.Calls.Should().Be(0);
+    }
+
+    private static LogoutService Service(Store store, Revoker? revoker = null,
+        IDeviceTokenStore? devices = null, IAuthenticatedLocalProfileReader? profiles = null) =>
+        new(new Gate(true), store, revoker ?? new Revoker(), devices, profiles);
 
     private static string Token(string jti, DateTime expires)
     {
@@ -145,18 +172,20 @@ public sealed class LogoutServiceTests
             CancellationToken cancellationToken) => Task.FromResult(allowed);
     }
 
-    private sealed class Store(bool result) : IJwtRevocationStore
+    private sealed class Store(bool result, Func<bool>? tokensRemoved = null) : IJwtRevocationStore
     {
         public string? Jti { get; private set; }
         public TimeSpan Ttl { get; private set; }
         public int Calls { get; private set; }
         public bool Failure { get; init; }
+        public bool SawTokensRemoved { get; private set; }
 
         public Task<bool> TryRevokeAsync(string jti, TimeSpan ttl, CancellationToken cancellationToken)
         {
             Calls++;
             Jti = jti;
             Ttl = ttl;
+            SawTokensRemoved = tokensRemoved?.Invoke() ?? true;
             if (Failure) throw new ExternalDependencyUnavailableException();
             return Task.FromResult(result);
         }
@@ -171,5 +200,37 @@ public sealed class LogoutServiceTests
             Calls++;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class Profiles : IAuthenticatedLocalProfileReader
+    {
+        public Task<AuthenticatedLocalProfileResult> ReadAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult(new AuthenticatedLocalProfileResult(
+                AuthenticatedLocalProfileOutcome.Success,
+                new LocalLoginProfile("profile-1", "subject-1", "buyer@utt.edu.mx", "Active", ["Buyer"])));
+    }
+
+    private sealed class Devices : IDeviceTokenStore
+    {
+        public string? UserId { get; private set; }
+        public bool Removed { get; private set; }
+        public bool Failure { get; init; }
+
+        public Task<DeviceTokenRegistration> UpsertAsync(string userId, string token, string installationId,
+            string platform, string? appVersion, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<bool> RemoveAsync(string userId, string deviceTokenId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task RemoveForUserAsync(string userId, CancellationToken cancellationToken)
+        {
+            if (Failure) throw new InvalidOperationException("cleanup failed");
+            UserId = userId;
+            Removed = true;
+            return Task.CompletedTask;
+        }
+        public Task<IReadOnlyList<DeviceTokenRecord>> FindActiveAsync(string userId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public Task DeactivateAsync(string deviceTokenId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+        public string Unprotect(string value) => throw new NotSupportedException();
     }
 }
