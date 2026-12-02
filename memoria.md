@@ -74,6 +74,17 @@ credenciales.
 - Falta evidencia de la cabecera en un despliegue productivo; no se afirma por
   las pruebas locales.
 
+## CORS y headers de seguridad 2026-12-02
+
+- `ClientsPolicy` lee `Cors:AllowedOrigins`; la lista vacía por defecto deniega
+  CORS y solo se permiten los métodos y headers del contrato aprobado.
+- Un middleware común añade `nosniff`, `X-Frame-Options: DENY`, `no-referrer`,
+  `Permissions-Policy`, CSP y `no-store` cuando la solicitud trae Bearer.
+  `/openapi` tiene una CSP específica para Swagger UI desde `unpkg.com`.
+- Kestrel desactiva `Server`; Nginx oculta `Server` y `X-Powered-By` upstream.
+  Las pruebas de seguridad cubren `/health`, un endpoint API y un Origin no
+  permitido. Falta evidencia en despliegue productivo.
+
 ## Aprobación API-040 2026-11-25
 
 - API-040 queda aprobada explícitamente en `specs/bloque-2-funcionalidades/api-040-update-user-status/spec.md`.

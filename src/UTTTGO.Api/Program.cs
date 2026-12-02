@@ -51,7 +51,18 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 builder.Services.AddControllers(options => options.Filters.Add<LoginRateLimitPartitionFilter>());
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins")
+    .GetChildren()
+    .Select(section => section.Value)
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Select(origin => origin!)
+    .ToArray();
+builder.Services.AddCors(options => options.AddPolicy("ClientsPolicy", policy =>
+    policy.WithOrigins(allowedOrigins)
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
+        .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id")));
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
@@ -329,6 +340,31 @@ var app = builder.Build();
 app.MapOpenApi();
 app.MapGet("/openapi", () => Results.Content(OpenApiUiPage.Html, "text/html; charset=utf-8"));
 
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Referrer-Policy"] = "no-referrer";
+        headers["Permissions-Policy"] = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+        headers["Content-Security-Policy"] = context.Request.Path == "/openapi"
+            ? "default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; connect-src 'self'; frame-ancestors 'none'"
+            : "default-src 'none'; frame-ancestors 'none'";
+
+        if (context.Request.Headers.TryGetValue("Authorization", out var authorization) &&
+            authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            headers["Cache-Control"] = "no-store";
+
+        headers.Remove("Server");
+        headers.Remove("X-Powered-By");
+        return Task.CompletedTask;
+    });
+
+    await next();
+});
+app.UseCors("ClientsPolicy");
 app.UseResponseCompression();
 app.UseHttpsRedirection();
 
