@@ -152,7 +152,10 @@ validate_firebase_credentials() {
     return 1
   fi
   local mode
-  mode="$(stat -c '%a' "$credentials_file" 2>/dev/null || true)"
+  mode=""
+  if ! mode="$(stat -c '%a' "$credentials_file" 2>/dev/null)"; then
+    mode=""
+  fi
   if [ -z "$mode" ] || ! python3 - "$mode" <<'PY'
 import sys
 mode = int(sys.argv[1], 8)
@@ -222,8 +225,8 @@ if [ -n "${GHCR_TOKEN:-}" ]; then
 fi
 
 # TLS: valores opcionales del .env (si faltan, provision-tls.sh usa
-# ${PUBLIC_IP}.nip.io). Un tls.conf sin certificados impide que Nginx arranque:
-# se retira antes del up y vuelve a emitirse al final del despliegue.
+# ${PUBLIC_IP}.nip.io). El stack solo queda arriba si el certificado y HTTPS
+# pasan la validacion; durante ACME el puerto 80 sirve exclusivamente el reto.
 if [ -f "$DEPLOY_PATH/.env" ]; then
   _tls_domain="$(sed -n 's/^TLS_DOMAIN=//p' "$DEPLOY_PATH/.env" | head -n 1 | tr -d "\"'\r")"
   _tls_email="$(sed -n 's/^TLS_EMAIL=//p' "$DEPLOY_PATH/.env" | head -n 1 | tr -d "\"'\r")"
@@ -231,8 +234,6 @@ if [ -f "$DEPLOY_PATH/.env" ]; then
   [ -n "$_tls_email" ] && TLS_EMAIL="$_tls_email"
   export TLS_DOMAIN TLS_EMAIL
 fi
-bash scripts/tls/provision-tls.sh guard
-
 docker compose pull --ignore-buildable redis nginx
 if ! docker compose pull api; then
   echo "No se pudo descargar $API_IMAGE. Si el paquete es privado, hay que autenticar GHCR en la instancia." >&2
@@ -252,7 +253,7 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   # llaves dobles de un --format de docker inspect las interpreta SSM como
   # referencias a parametros del documento.
   total_replicas="$(docker compose ps -q api | wc -l | tr -d ' ')"
-  healthy_replicas="$(docker compose ps --format json api 2>/dev/null | grep -c '"Health":"healthy"' || true)"
+  healthy_replicas="$(docker compose ps --format json api 2>/dev/null | awk '/"Health":"healthy"/ { count++ } END { print count + 0 }')"
   echo "Replicas: $healthy_replicas/$total_replicas sanas"
   if [ "$total_replicas" = "2" ] && [ "$healthy_replicas" = "2" ]; then
     replicas_ok=1
@@ -269,37 +270,29 @@ if [ "$replicas_ok" != "1" ]; then
 fi
 
 # Limpieza de imagenes huerfanos: el disco de la instancia es pequeño y cada
-# version anterior de la imagen se queda occupying espacio.
-docker image prune -f >/dev/null 2>&1 || true
+# version anterior de la imagen se queda ocupando espacio.
+docker image prune -f >/dev/null 2>&1
 
-# La sonda operativa del backend es GET /health (no /api/v1/health).
-health_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 http://127.0.0.1/health || echo 000)"
-echo "HTTP /health -> $health_code"
-case "$health_code" in
-  200) ;;
-  503) echo "::warning::La sonda /health devolvio 503: el despliegue esta activo pero MongoDB o Redis no responden." ;;
-  *) echo "::warning::La sonda /health devolvio $health_code; se requiere verificacion manual." ;;
-esac
+# TLS (Let's Encrypt): si falla la emision, el stack se detiene para no dejar
+# un despliegue accesible solo por HTTP.
+if ! bash scripts/tls/provision-tls.sh provision; then
+  echo "TLS no valido: se detiene el stack para aplicar fail-closed." >&2
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml down --remove-orphans
+  exit 1
+fi
 
-# TLS (Let's Encrypt): emision o renovacion idempotente; nunca rompe el
-# despliegue si falla (el stack sigue sirviendo por HTTP).
-tls_rc=0
-bash scripts/tls/provision-tls.sh provision || tls_rc=$?
-case "$tls_rc" in
-  0)
-    if [ -f nginx/conf.d/tls.conf ]; then
-      tls_domain="$(bash scripts/tls/provision-tls.sh print-domain)"
-      https_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://${tls_domain}/health" || echo 000)"
-      echo "HTTPS https://${tls_domain}/health -> $https_code"
-      case "$https_code" in
-        200|503) ;;
-        *) echo "::warning::Smoke HTTPS devolvio $https_code; verificacion manual requerida." ;;
-      esac
-    fi
-    ;;
-  2) echo "TLS omitido (SKIP_TLS=1)." ;;
-  *) echo "::warning::Aprovisionamiento TLS fallo (codigo $tls_rc); el stack sigue en HTTP." ;;
-esac
+tls_domain="$(bash scripts/tls/provision-tls.sh print-domain)"
+if ! https_code="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 15 "https://${tls_domain}/health")"; then
+  echo "HTTPS /health no responde; se detiene el stack." >&2
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml down --remove-orphans
+  exit 1
+fi
+echo "HTTPS https://${tls_domain}/health -> $https_code"
+if [ "$https_code" != "200" ]; then
+  echo "HTTPS /health no devolvio 200: se detiene el stack." >&2
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml down --remove-orphans
+  exit 1
+fi
 
 if id "$DEPLOY_USER" >/dev/null 2>&1; then
   chown -R "$DEPLOY_USER":"$DEPLOY_USER" "$DEPLOY_PATH"

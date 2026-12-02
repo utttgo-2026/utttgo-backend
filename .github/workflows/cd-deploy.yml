@@ -41,8 +41,6 @@ concurrency:
 
 env:
   AWS_REGION: us-east-2
-  API_BASE_URL: http://3.129.142.54
-  TLS_BASE_URL: https://3.129.142.54.nip.io
   GHCR_IMAGE: ghcr.io/utttgo-2026/utttgo-api
 
 jobs:
@@ -150,7 +148,7 @@ jobs:
       packages: read
     environment:
       name: production
-      url: https://3.129.142.54
+      url: ${{ vars.PRODUCTION_BASE_URL }}
     steps:
       - name: Comprobar credenciales de AWS
         env:
@@ -268,7 +266,7 @@ jobs:
               --command-id "$command_id" \
               --instance-id "$instance_id" \
               --query 'StandardErrorContent' \
-              --output text >&2 || true
+              --output text >&2
             exit 1
           fi
 
@@ -277,50 +275,41 @@ jobs:
             --command-id "$command_id" \
             --instance-id "$instance_id" \
             --query 'StandardOutputContent' \
-            --output text | grep -Eo '[0-9a-f]{40}' | tail -n 1 || true)"
-          echo "SHA desplegado en la instancia: ${deployed_sha:-desconocido}"
-          echo "deployed_sha=${deployed_sha:-}" >> "$GITHUB_OUTPUT"
+            --output text | grep -Eo '[0-9a-f]{40}' | tail -n 1)"
+          echo "SHA desplegado en la instancia: $deployed_sha"
+          echo "deployed_sha=$deployed_sha" >> "$GITHUB_OUTPUT"
 
-          # La sonda operativa del backend es GET /health (no /api/v1/health).
-          health_code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$API_BASE_URL/health" || echo 000)"
-          health_code="${health_code:-000}"
-          echo "Sonda /health registrada: $health_code"
-          echo "health_code=$health_code" >> "$GITHUB_OUTPUT"
-          case "$health_code" in
-            200) ;;
-            503) echo "::warning::La sonda /health devolvio 503: MongoDB o Redis no responden." ;;
-            *) echo "::error::La sonda /health devolvio $health_code."; exit 1 ;;
-          esac
-
-      # Verifica desde fuera de la instancia lo que el equipo movil consume:
-      # TLS real de Let's Encrypt para el hostname nip.io (sin -k: la cadena
-      # debe ser valida). Fallo no bloqueante: el despliegue ya esta activo en
-      # HTTP y provision-tls.sh es best-effort por diseno.
+      # La sonda publica usa el dominio HTTPS configurado en GitHub; no existe
+      # fallback HTTP ni dominio de produccion en el repositorio.
       - name: Smoke HTTPS publico
         id: https_smoke
         if: steps.deploy.outcome == 'success'
         env:
-          TLS_BASE: ${{ env.TLS_BASE_URL }}
+          PRODUCTION_BASE_URL: ${{ vars.PRODUCTION_BASE_URL }}
         run: |
           set -euo pipefail
-          code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$TLS_BASE/health" || echo 000)"
-          code="${code:-000}"
-          echo "HTTPS $TLS_BASE/health -> $code"
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          case "$code" in
-            200|503) ;;
-            *) echo "::warning::HTTPS no responde ($code): certificado ausente, fallo de provision-tls.sh o SKIP_TLS=1 en el .env. Revisa la salida del despliegue y 'terraform apply'." ;;
+          if [ -z "${PRODUCTION_BASE_URL:-}" ]; then
+            echo "Falta la variable de entorno de GitHub production: PRODUCTION_BASE_URL." >&2
+            exit 1
+          fi
+          case "$PRODUCTION_BASE_URL" in
+            https://*) ;;
+            *) echo "PRODUCTION_BASE_URL debe comenzar con https://." >&2; exit 1 ;;
           esac
+          health_url="${PRODUCTION_BASE_URL%/}/health"
+          code="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 15 "$health_url")"
+          echo "HTTPS $health_url -> $code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          [ "$code" = "200" ]
 
       - name: Evidencia de despliegue
         if: always()
         env:
           TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
           API_IMAGE: ${{ needs.build_image.outputs.image }}
-          API_BASE: ${{ env.API_BASE_URL }}
+          API_BASE: ${{ vars.PRODUCTION_BASE_URL }}
           DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
           DEPLOYED_SHA: ${{ steps.deploy.outputs.deployed_sha }}
-          HEALTH_STATUS: ${{ steps.deploy.outputs.health_code }}
           HTTPS_STATUS: ${{ steps.https_smoke.outputs.code }}
           LOG_GROUP: /utttgo/api/dev
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -336,7 +325,7 @@ jobs:
             printf 'Imagen: %s\n' "${API_IMAGE:-no publicada}"
             printf 'API: %s\n' "$API_BASE"
             printf 'Resultado: %s\n' "$DEPLOY_OUTCOME"
-            printf 'Sonda /health: %s\n' "${HEALTH_STATUS:-no ejecutada}"
+            printf 'Sonda /health interna: validada por el script SSM\n'
             printf 'HTTPS /health: %s\n' "${HTTPS_STATUS:-no ejecutada}"
             printf 'Fecha UTC: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           } > ci-evidence/cd-deploy.txt
@@ -346,7 +335,7 @@ jobs:
           if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
             {
               printf '\nUltimos eventos de %s:\n' "$LOG_GROUP"
-              aws logs tail "$LOG_GROUP" --since 10m --format short 2>/dev/null | tail -n 40 || true
+              aws logs tail "$LOG_GROUP" --since 10m --format short 2>/dev/null | tail -n 40
             } >> ci-evidence/cd-deploy.txt
           fi
 

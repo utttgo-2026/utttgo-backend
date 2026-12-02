@@ -243,13 +243,11 @@ sudo bash setup.sh
 # Con un dominio propio (registro A apuntando a 3.129.142.54)
 sudo bash setup.sh --domain api.tudominio.mx --email tu@correo.com
 
-# Sin TLS (solo HTTP por la IP)
-sudo bash setup.sh --skip-tls
 ```
 
 Sin `--domain` se usa `3.129.142.54.nip.io`: **nip.io** resuelve gratis el hostname a la Elastic IP y Let's Encrypt emite el certificado sin configurar DNS. Con `--domain` propio hace falta un registro A apuntando a `3.129.142.54` (Let's Encrypt no emite certificados para IP desnudas). El `.env` de la instancia debe tener los valores reales de Atlas, Supabase y S3 (el script lo crea desde `.env.example` si no existe).
 
-El mismo flujo de TLS (`scripts/tls/provision-tls.sh`, idempotente: valida el certificado, emite si falta, renderiza `nginx/conf.d/tls.conf`, recarga Nginx y deja el hook de renovación) lo ejecuta **CD-1 en cada despliegue**; opcionalmente se pueden fijar `TLS_DOMAIN` y `TLS_EMAIL` en el `.env` de la instancia. La guía para el equipo móvil (base HTTPS, OpenAPI y flujo de verificación de correo) está en [`docs/mobile-integration.md`](docs/mobile-integration.md).
+El mismo flujo de TLS (`scripts/tls/provision-tls.sh`, idempotente: valida el certificado, emite si falta, renderiza `nginx/conf.d/tls.conf`, recarga Nginx y deja el hook de renovación) lo ejecuta **CD-1 en cada despliegue**. TLS es obligatorio: si Certbot, `nginx -t` o la sonda HTTPS fallan, el despliegue detiene el stack y no deja una ruta HTTP operativa. Se pueden fijar `TLS_DOMAIN` y `TLS_EMAIL` en el `.env` de la instancia. La guía para el equipo móvil (base HTTPS, OpenAPI y flujo de verificación de correo) está en [`docs/mobile-integration.md`](docs/mobile-integration.md).
 
 ```bash
 docker compose ps

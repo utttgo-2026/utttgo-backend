@@ -1,13 +1,13 @@
 # spec.md — Infraestructura AWS Free Tier · Backend UTTT-GO
 
-> Versión documental **1.1** · 2026-11-06 · Estado: **aprobada** por el propietario de producto (DEC-018, constitución v2.4). `infra/terraform/` verificada con `terraform fmt -check -recursive`, `terraform init -backend=false` y `terraform validate`, y **aplicada por el propietario** (Elastic IP `3.129.142.54`, 2026-11-06). El despliegue en la EC2 (Compose + Nginx + Redis + TLS) está materializado en la raíz del repositorio y validado localmente; su ejecución en la instancia y la evidencia de costo $0 quedan pendientes.
+> Versión documental **1.2** · 2026-12-04 · Estado: **aprobada** por el propietario de producto (DEC-018, constitución v2.4). `infra/terraform/` verificada con `terraform fmt -check -recursive`, `terraform init -backend=false` y `terraform validate`, y **aplicada por el propietario** (Elastic IP `3.129.142.54`, 2026-11-06). El despliegue TLS es fail-closed: la instancia no queda operativa si falla Certbot o la sonda HTTPS.
 > Autoridad: `docs/constitution.md` v2.4 (DEC-018) → `docs/referencias-profesor-backend.md` → este `spec.md` → `plan.md` → `task.md`.
 
 ## 1. Objetivo y alcance
 
 Declarar en IaC (Terraform) la infraestructura mínima del backend UTTT-GO en Amazon AWS, región `us-east-2`, compatible con el objetivo de costo $0 del PDF académico (punto 15) y con la arquitectura aprobada en DEC-018: **una EC2 t3.micro con Elastic IP** que hospeda **2 réplicas Docker Compose de la API detrás de Nginx**, **Redis 7 como contenedor** (no ElastiCache) y **S3 privado** para imágenes con URLs presignadas generadas por el backend.
 
-Alcance de esta spec: únicamente los recursos AWS declarativos y su verificación estática. **No** incluye el `docker-compose.yml` de producción, Nginx, TLS/certificados, el código de presigned del backend, los workflows de CD ni la promoción entre entornos.
+Alcance de esta spec: recursos AWS declarativos y el control de despliegue TLS fail-closed asociado a la EC2. **No** incluye la lógica funcional del backend, el código de presigned del backend ni la promoción entre entornos.
 
 ## 2. Requisitos
 
@@ -24,11 +24,12 @@ Alcance de esta spec: únicamente los recursos AWS declarativos y su verificaci�
 | INFRA-09 | Credenciales solo por variables de entorno o `aws configure`; ningún valor sensible en variables, código o `*.tfvars` comiteado | `variables.tf` sin variables de credencial; `terraform.tfvars.example` solo con valores no sensibles |
 | INFRA-10 | Verificación estática obligatoria: `terraform fmt -check -recursive`, `terraform init -backend=false`, `terraform validate` | `AGENTS.md` § 1.3 y § 12; comandos ejecutados en verde |
 | INFRA-11 | El despliegue dentro de la EC2 se define con `docker-compose.yml`: API en **2 réplicas** (`deploy.replicas: 2`), Redis 7 **sin puertos publicados** y Nginx como proxy inverso que balancea entre réplicas | `docker-compose.yml`; `docker compose config` y prueba de balanceo con `ua="$upstream_addr"` |
-| INFRA-12 | TLS con Let's Encrypt: Certbot en la instancia, desafío ACME por `webroot` compartido con Nginx y renovación automática con hook de recarga | `setup.sh`, `nginx/conf.d/tls.conf.template`, hook en `/etc/letsencrypt/renewal-hooks/deploy/` |
+| INFRA-12 | TLS obligatorio con Let's Encrypt: Certbot en la instancia, desafío ACME por `webroot` compartido con Nginx, redirección HTTP `301`, HSTS y renovación automática con hook de recarga | `setup.sh`, `nginx/conf.d/tls.conf.template`, hook en `/etc/letsencrypt/renewal-hooks/deploy/` |
 | INFRA-13 | La imagen de la API se construye desde el repositorio (multi-stage .NET 10), corre como usuario no root y sin secretos incrustados | `Dockerfile`, `.dockerignore` |
 | INFRA-14 | Los contenedores alcanzan las credenciales de AWS por el Instance Profile (IMDSv2), sin claves en la imagen ni en variables de Compose | `http_put_response_hop_limit = 2` en `aws_instance.api` |
 | INFRA-15 | El consumo de memoria se acota por servicio para una t3.micro (1 GiB): API 220 MiB por réplica, Redis 128 MiB, Nginx 64 MiB y `DOTNET_GCHeapHardLimit` de 96 MiB | `docker-compose.yml` (`deploy.resources.limits`, variables `DOTNET_*`) |
 | INFRA-16 | El healthcheck del balanceador consulta una ruta **real** de la API (`GET /health`, ficha `specs/cross-cutting/api-health-probe/`); el de la API permanece como liveness TCP para no reiniciar réplicas por una caída de Atlas | `docker-compose.yml` (healthcheck de Nginx y de API) |
+| INFRA-17 | CD y setup deben fallar si no existe TLS válido; la sonda externa `GET https://<dominio>/health` debe devolver `200` y `PRODUCTION_BASE_URL` debe provenir de configuración de GitHub, nunca del repositorio | `.github/workflows/cd-deploy.yml`, `infra/ssm/deploy.sh`, `setup.sh`, `docs/tls-fail-closed.md` |
 
 ## 3. Recursos declarados
 
@@ -84,6 +85,7 @@ Salidas: `instance_id`, `instance_public_ip`, `elastic_ip`, `images_bucket_name`
 | INFRA-AC-11 | `nginx -t` valida tanto la configuración HTTP como la plantilla TLS renderizada con un dominio real. |
 | INFRA-AC-12 | En la EC2, `setup.sh` completa la instalación y deja el stack arriba con 2 réplicas sanas, el certificado emitido y la renovación con hook configurada. |
 | INFRA-AC-13 | El contenedor Nginx queda `healthy` solo cuando `GET /health` responde `200` y pasa a `unhealthy` cuando MongoDB o Redis no responden, sin que las réplicas de la API se reinicien. |
+| INFRA-AC-14 | Si Certbot, `nginx -t`, la recarga TLS o la sonda externa HTTPS fallan, el despliegue termina con error y el stack se detiene; no se acepta una ruta HTTP operativa. |
 
 ## 6. Riesgos
 

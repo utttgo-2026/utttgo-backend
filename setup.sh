@@ -3,12 +3,11 @@
 # UTTT-GO Backend — setup de despliegue en EC2 (Ubuntu 24.04)
 #
 # Instala Docker + Docker Compose + Certbot, despliega la API en 2 replicas,
-# Redis y Nginx, y opcionalmente emite el certificado TLS (Let's Encrypt).
+# Redis y Nginx, y emite obligatoriamente el certificado TLS (Let's Encrypt).
 #
 # Uso:
 #   sudo bash setup.sh                      # TLS por defecto: ${PUBLIC_IP}.nip.io (gratis)
 #   sudo bash setup.sh --domain api.tudominio.mx --email tu@correo.com
-#   sudo bash setup.sh --skip-tls           # solo HTTP por IP
 #
 # En la EC2 el despliegue normal lo ejecuta CD-1 por AWS Systems Manager
 # (documento SSM utttgo-dev-deploy); este script queda para el arranque manual
@@ -25,7 +24,6 @@ DOMAIN=""
 EMAIL=""
 PUBLIC_IP="${PUBLIC_IP:-3.129.142.54}"
 REPO_URL="${REPO_URL:-}"
-SKIP_TLS=0
 DEPLOY_USER="${DEPLOY_USER:-ubuntu}"
 PROD_LOGS=1
 
@@ -44,7 +42,6 @@ while [[ $# -gt 0 ]]; do
         --email)   EMAIL="${2:-}"; shift 2 ;;
         --ip)      PUBLIC_IP="${2:-}"; shift 2 ;;
         --repo)    REPO_URL="${2:-}"; shift 2 ;;
-        --skip-tls) SKIP_TLS=1; shift ;;
         --no-prod-logs) PROD_LOGS=0; shift ;;
         -h|--help) usage ;;
         *) die "Argumento desconocido: $1" ;;
@@ -52,7 +49,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ $EUID -ne 0 ]]; then
-    exec sudo -E bash "$0" ${DOMAIN:+--domain "$DOMAIN"} ${EMAIL:+--email "$EMAIL"} --ip "$PUBLIC_IP" ${REPO_URL:+--repo "$REPO_URL"} $([[ $SKIP_TLS -eq 1 ]] && echo --skip-tls) $([[ $PROD_LOGS -eq 0 ]] && echo --no-prod-logs)
+    exec sudo -E bash "$0" ${DOMAIN:+--domain "$DOMAIN"} ${EMAIL:+--email "$EMAIL"} --ip "$PUBLIC_IP" ${REPO_URL:+--repo "$REPO_URL"} $([[ $PROD_LOGS -eq 0 ]] && echo --no-prod-logs)
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -84,11 +81,15 @@ if ! command -v docker >/dev/null 2>&1; then
     fi
 else
     log "Docker ya instalado; se instala el plugin Compose si falta"
-    apt-get install -y docker-compose-plugin || apt-get install -y docker-compose-v2 || true
+    if ! apt-get install -y docker-compose-plugin; then
+        apt-get install -y docker-compose-v2
+    fi
 fi
 
 systemctl enable --now docker
-usermod -aG docker "$DEPLOY_USER" 2>/dev/null || true
+if ! usermod -aG docker "$DEPLOY_USER" 2>/dev/null; then
+    warn "No se pudo agregar $DEPLOY_USER al grupo docker."
+fi
 
 docker --version
 docker compose version
@@ -142,42 +143,37 @@ log "4/7 Construyendo la imagen de la API y descargando las imágenes base"
 "${COMPOSE[@]}" build --pull api
 
 log "5/7 Levantando el stack (2 replicas de la API, Redis y Nginx)"
-TLS_DOMAIN="$TLS_DOMAIN" bash scripts/tls/provision-tls.sh guard
 "${COMPOSE[@]}" up -d --scale api=2
 "${COMPOSE[@]}" ps
 
 log "Esperando a que las réplicas de la API estén sanas"
 for attempt in $(seq 1 30); do
-    healthy=$("${COMPOSE[@]}" ps --format json api 2>/dev/null | grep -c '"Health":"healthy"' || true)
+    healthy=$("${COMPOSE[@]}" ps --format json api 2>/dev/null | awk '/"Health":"healthy"/ { count++ } END { print count + 0 }')
     if [[ "${healthy:-0}" -ge 2 ]]; then
         break
     fi
     sleep 5
 done
 "${COMPOSE[@]}" ps
+if [[ "${healthy:-0}" -lt 2 ]]; then
+    "${COMPOSE[@]}" down --remove-orphans
+    die "Las dos replicas de la API no quedaron sanas."
+fi
 
 # -----------------------------------------------------------------------------
-# 5. TLS con Let's Encrypt (scripts/tls/provision-tls.sh)
+# 5. TLS obligatorio con Let's Encrypt (scripts/tls/provision-tls.sh)
 # -----------------------------------------------------------------------------
-if [[ $SKIP_TLS -eq 1 ]]; then
-    log "6/7 TLS omitido (--skip-tls): el API queda disponible solo por HTTP en ${PUBLIC_IP}"
+if [[ -z "$DOMAIN" ]]; then
+    log "6/7 Aprovisionando TLS con el dominio gratuito por defecto ${TLS_DOMAIN}"
 else
-    if [[ -z "$DOMAIN" ]]; then
-        log "6/7 Aprovisionando TLS con el dominio gratuito por defecto ${TLS_DOMAIN}"
-    else
-        log "6/7 Emitiendo certificado TLS para ${TLS_DOMAIN}"
-    fi
-    tls_rc=0
-    TLS_DOMAIN="$TLS_DOMAIN" TLS_EMAIL="$TLS_EMAIL" PUBLIC_IP="$PUBLIC_IP" \
-        bash scripts/tls/provision-tls.sh provision || tls_rc=$?
-    if [[ $tls_rc -eq 0 ]]; then
-        log "TLS habilitado: https://${TLS_DOMAIN}"
-    elif [[ $tls_rc -eq 2 ]]; then
-        log "TLS omitido por SKIP_TLS=1"
-    else
-        warn "No se pudo aprovisionar el TLS (código ${tls_rc}); el API sigue disponible por HTTP."
-    fi
+    log "6/7 Emitiendo certificado TLS para ${TLS_DOMAIN}"
 fi
+if ! TLS_DOMAIN="$TLS_DOMAIN" TLS_EMAIL="$TLS_EMAIL" PUBLIC_IP="$PUBLIC_IP" \
+    bash scripts/tls/provision-tls.sh provision; then
+    "${COMPOSE[@]}" down --remove-orphans
+    die "No se pudo aprovisionar TLS. El stack no queda disponible por HTTP."
+fi
+log "TLS habilitado: https://${TLS_DOMAIN}"
 
 # -----------------------------------------------------------------------------
 # 6. Firewall
@@ -192,16 +188,17 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# 7. Verificación
+# 7. Verificación HTTPS
 # -----------------------------------------------------------------------------
 log "Verificación final"
-printf 'API por HTTP (debe responder 401 sin token): '
-curl -s -o /dev/null -w '%{http_code}\n' "http://127.0.0.1/api/v1/auth/me" || true
-if [[ -f nginx/conf.d/tls.conf ]]; then
-    printf 'API por HTTPS: '
-    curl -s -o /dev/null -w '%{http_code}\n' --max-time 10 "https://${TLS_DOMAIN}/api/v1/auth/me" || true
-    printf 'OpenAPI: '
-    curl -s -o /dev/null -w '%{http_code}\n' --max-time 10 "https://${TLS_DOMAIN}/openapi/v1.json" || true
+if ! https_code="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 15 "https://${TLS_DOMAIN}/health")"; then
+    "${COMPOSE[@]}" down --remove-orphans
+    die "La sonda HTTPS /health no responde."
+fi
+printf 'API por HTTPS: %s\n' "$https_code"
+if [[ "$https_code" != "200" ]]; then
+    "${COMPOSE[@]}" down --remove-orphans
+    die "La sonda HTTPS /health no devolvio 200."
 fi
 
 docker compose ps

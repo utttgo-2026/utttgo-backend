@@ -28,6 +28,8 @@
 | INFRA-T20 | Corregir el `description` del Security Group en el próximo reemplazo consciente de la instancia | DEC‑020 | Propietario | `[ ]` | Pendiente: el `description` es `ForceNew`; corregirlo recrearía el SG y la instancia (y perdería el `.env`). El estado real queda en la etiqueta `Ingress`; se corrige junto con el rollover de AMI |
 | INFRA-T21 | Acortar el despliegue construyendo la imagen en CI (ECR) o habilitando T3 Unlimited en ventana de mantenimiento | DEC‑020 | AGENT-BE-01 / Propietario | `[ ]` | Pendiente: con los CPU credits agotados (balance ≈ 282/3000) el `dotnet publish` en la t3.micro tardó ≈ 29 min; CD‑1 sube su timeout a 75 min mientras tanto |
 
+| INFRA-T22 | Aplicar TLS fail-closed: retirar el proxy HTTP, exigir certificado válido, redirección `301`, HSTS y smoke HTTPS `200` configurado por `PRODUCTION_BASE_URL` | INFRA-17, INFRA-AC-14 | AGENT-BE-01 | `[x]` | `setup.sh`, `infra/ssm/deploy.sh`, `scripts/tls/provision-tls.sh`, Nginx y CD actualizados; falta evidencia del siguiente despliegue |
+
 ## 2. Comandos pendientes para el propietario (PowerShell)
 
 ```powershell
@@ -65,6 +67,7 @@ Notas: el `apply` inicial se ejecutó el 2026-11-06 (Elastic IP `3.129.142.54`) 
 - [x] INFRA-T08, INFRA-T12 y INFRA-T14 completados con evidencia (Budget con notificación `OK`, hop limit 2, costo del mes 0.00 USD).
 - [x] INFRA-T17, INFRA-T18 e INFRA-T19 completados con evidencia (SG sin 22, despliegue real por SSM, logs publicados en CloudWatch Logs, CORS sin reglas).
 - [ ] INFRA-T13 (TLS con dominio real), INFRA-T15 (memoria con `docker stats`), INFRA-T20 (`description` del SG) e INFRA-T21 (build de la imagen en CI) completados por el propietario con evidencia.
+- [x] INFRA-T22 (TLS fail-closed) materializado; la evidencia de ejecución productiva queda pendiente del siguiente CD.
 - [x] `memoria.md` actualizado con el resultado del apply (recursos reales, evidencia de costo) y con el despliegue ejecutado.
 - [ ] `docs/traceability.md` y `docs/academic-requirements-phase-02.md` actualizados con la evidencia de las «dos instancias» y costo $0.
 - [x] Sin secretos en el diff ni en los logs del plan; `.env` de la instancia sin versionar.

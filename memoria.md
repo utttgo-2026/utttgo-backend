@@ -248,3 +248,19 @@ credenciales.
   los dos timeouts tenían la misma causa de proof). La recompilación posterior volvió a ser bloqueada por
   App Control al cargar el DLL de pruebas; por ello todavía no se declara
   evidencia verde de los seis escenarios corregidos.
+
+## TLS fail-closed 2026-12-04
+
+- Se actualizó la rama `eval/hardening-dic4` para que `setup.sh`,
+  `infra/ssm/deploy.sh` y `scripts/tls/provision-tls.sh` detengan el stack si
+  Certbot, `nginx -t`, la recarga o la sonda HTTPS fallan. Se eliminó el modo
+  `SKIP_TLS` y el fallback que dejaba el API accesible solo por HTTP.
+- Nginx conserva HTTP únicamente para el desafío ACME y redirige el resto con
+  `301`; el virtual host HTTPS agrega HSTS por 31536000 segundos con
+  `includeSubDomains`. El CD exige la variable de entorno GitHub
+  `PRODUCTION_BASE_URL` y valida `https://<dominio>/health` con código `200`.
+- Archivos: workflows/CD, scripts TLS/SSM/setup, configuración Nginx,
+  `docker-compose.yml`, `docs/tls-fail-closed.md` y la ficha
+  `specs/cross-cutting/infra-aws-free-tier/`.
+- Riesgo pendiente: todavía falta ejecutar el siguiente despliegue autorizado
+  y conservar evidencia de certificado, HSTS y smoke HTTPS en producción.
