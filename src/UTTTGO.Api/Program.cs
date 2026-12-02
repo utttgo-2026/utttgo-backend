@@ -42,6 +42,10 @@ using UTTTGO.Api.Modules.Notifications.Application;
 using UTTTGO.Api.Modules.Notifications.Contracts;
 using UTTTGO.Api.Modules.Notifications.Infrastructure;
 using UTTTGO.Api.Modules.Notifications.Validators;
+using UTTTGO.Api.Modules.Favorites.Application;
+using UTTTGO.Api.Modules.Favorites.Contracts;
+using UTTTGO.Api.Modules.Favorites.Infrastructure;
+using UTTTGO.Api.Modules.Favorites.Validators;
 using UTTTGO.Api.Modules.Chat.Application;
 using UTTTGO.Api.Modules.Chat.Infrastructure;
 using UTTTGO.Api.Shared.OpenApi;
@@ -93,6 +97,7 @@ builder.Services.AddHostedService<IdentityMongoIndexes>();
 builder.Services.Configure<RedisOptions>(options => options.Url = builder.Configuration["REDIS_URL"]);
 builder.Services.Configure<RateLimitingOptions>(builder.Configuration.GetSection("RateLimiting"));
 builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection("Notifications"));
+builder.Services.Configure<FavoriteOptions>(builder.Configuration.GetSection("Favorites"));
 builder.Services.Configure<CatalogSeedOptions>(options =>
     options.Enabled = bool.TryParse(builder.Configuration["CATALOG_SEED_ENABLED"], out var enabled) && enabled);
 builder.Services.Configure<SupabaseJwtOptions>(options =>
@@ -220,6 +225,8 @@ builder.Services.AddScoped<IValidator<UpdateProductAvailabilityRequest>, UpdateP
 builder.Services.AddSingleton<MongoProductRepository>();
 builder.Services.AddSingleton<IProductRepository>(services =>
     services.GetRequiredService<MongoProductRepository>());
+builder.Services.AddSingleton<IProductSummaryReader>(services =>
+    services.GetRequiredService<MongoProductRepository>());
 builder.Services.AddSingleton<IAccountDeletionCatalog>(services =>
     services.GetRequiredService<MongoProductRepository>());
 builder.Services.AddSingleton<IAccountStatusCatalog>(services =>
@@ -312,6 +319,14 @@ builder.Services.AddScoped<IListNotificationsService, ListNotificationsService>(
 builder.Services.AddScoped<IMarkNotificationReadService, MarkNotificationReadService>();
 builder.Services.AddScoped<IValidator<NotificationsQuery>, NotificationsQueryValidator>();
 builder.Services.AddScoped<IValidator<MarkNotificationReadRequest>, MarkNotificationReadRequestValidator>();
+builder.Services.AddSingleton<IFavoriteRepository, MongoFavoriteRepository>();
+builder.Services.AddScoped<IFavoritesRateLimitGate, RedisFavoritesRateLimitGate>();
+builder.Services.AddScoped<IListFavoritesService, ListFavoritesService>();
+builder.Services.AddScoped<IAddFavoriteService, AddFavoriteService>();
+builder.Services.AddScoped<IRemoveFavoriteService, RemoveFavoriteService>();
+builder.Services.AddScoped<IValidator<FavoritesQuery>, FavoritesQueryValidator>();
+builder.Services.AddScoped<IValidator<string>, FavoriteProductIdValidator>();
+builder.Services.AddHostedService<FavoriteMongoIndexes>();
 builder.Services.AddSingleton<INotificationSender, FirebaseAdminNotificationSender>();
 builder.Services.AddSingleton<INotificationEventPublisher, MongoNotificationOutbox>();
 builder.Services.AddHostedService<NotificationMongoIndexes>();

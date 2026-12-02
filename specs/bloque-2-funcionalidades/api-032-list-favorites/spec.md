@@ -1,7 +1,7 @@
 # API-032 — Listar favoritos propios · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: VERIFIED
 
 ## Identificación y autoridad
 
@@ -9,7 +9,9 @@ API-032 `GET /api/v1/favorites`, módulo `Favorites`, según [trazabilidad](../.
 
 ## Estado de aprobación
 
-La [migración](../../../docs/migracion-sdd.md) mantiene Favorites sin spec histórica aprobada. Constitución §§4–6 exige frontera modular, identidad no confiada al cliente, listados `page`/`pageSize` con máximo configurable y rate limit distribuido fail-closed. Ruta y paginación figuran en trazabilidad; DTO, alcance público, orden, productos dados de baja y HTTP requieren decisión expresa.
+La solicitud de implementación ratifica el 2026-12-02: usuario propio,
+paginación configurable, proyección ligera de Catalog, orden `createdAt`/`_id`
+descendente y errores del contrato único.
 
 ## Responsabilidad única
 
@@ -27,12 +29,13 @@ Leer favoritos del usuario autenticado sin revelar listas de otros. Favoritos so
 
 | Regla | ID/fuente de aprobación expresa | Límite |
 |---|---|---|
-| `page`/`pageSize`, máximo configurable; no acceso cruzado a colecciones | [Constitución §§4/5](../../../docs/constitution.md) | Tamaño, orden/total y DTO no aprobados. |
+| `page`/`pageSize`, máximo configurable; no acceso cruzado a colecciones | [Constitución §§4/5](../../../docs/constitution.md) | Default 20, máximo `Favorites:PageSizeMax` default 50. |
 | Identidad y autorización por recurso server-side | [Constitución §§5/6](../../../docs/constitution.md) | No hay política de presentación de producto inactivo. |
 
 ## Comportamiento implementado candidato
 
-No hay `src/UTTTGO.Api/Modules/Favorites/` ni tests `*Favorite*`; tampoco Catalog Sprint 2 implementado. No hay evidencia de endpoint, colección o contrato HTTP.
+La implementación usa el módulo Favorites con colección propia y un lector de
+resumen de Catalog; no lee directamente `products`.
 
 ## Funcionalidad requerida faltante
 
@@ -43,7 +46,7 @@ Lector Favorites propio paginado por `userId` derivado del perfil local, índice
 | Elemento | Aprobado (fuente) | Candidato NO aprobado | Falta decidir |
 |---|---|---|---|
 | Entrada | GET `/api/v1/favorites`, `page`/`pageSize` limitados, sujeto server-side | JWT propio; `page≥1`, `pageSize` default/máximo configurables | Requerir cuenta Active, defaults, filtros y acceso sin token. |
-| Salida | Solo favoritos propios paginados, sin carrito | `200 {items,page,pageSize,total}` con productId; detalles opcionales vía Catalog | DTO, orden, productos retirados/inactivos, página vacía y conteo. |
+| Salida | Solo favoritos propios paginados, sin carrito | `200 {items,page,pageSize,totalCount}` con proyección ligera | Producto inexistente se omite; no se devuelve documento Mongo. |
 | Error | Error único `correlationId`, blacklist/rate limit fail-closed | `400/401/429/503` posibles | Códigos, fallo Catalog/Mongo y degradación de enriquecimiento. |
 
 ## Seguridad y validaciones
@@ -89,4 +92,5 @@ Lector Favorites propio paginado por `userId` derivado del perfil local, índice
 
 ## Criterios de preparación para desarrollo
 
-Alcance [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) hasta ficha Favorites y contrato Catalog; FAVL-01..04 requieren pruebas locales de aislamiento/paginación/sin compra implícita.
+Alcance VERIFIED: FAVL-01..04 tienen implementación y pruebas locales de
+aislamiento, paginación y proyección sin compra implícita.

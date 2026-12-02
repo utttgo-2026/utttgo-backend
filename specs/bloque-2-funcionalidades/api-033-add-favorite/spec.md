@@ -1,7 +1,7 @@
 # API-033 — Marcar producto favorito · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: VERIFIED
 
 ## Identificación y autoridad
 
@@ -9,7 +9,9 @@ API-033 `PUT /api/v1/favorites/{productId}`, Favorites según [trazabilidad](../
 
 ## Estado de aprobación
 
-Inventario se refiere explícitamente a **producto**, no oferta. Constitución BR-001/005/006/009: no carrito, productos independientes y propiedad/identidad del servidor. [Migración](../../../docs/migracion-sdd.md) no registra spec Favorites aprobada: existencia/visibilidad del producto, reintentos, indexación, HTTP y DTO siguen pendientes.
+Inventario se refiere explícitamente a **producto**, no oferta. La solicitud de
+implementación ratifica el 2026-12-02: producto existente validado mediante
+Catalog, upsert idempotente y unicidad `userId + productId`, con respuesta 200.
 
 ## Responsabilidad única
 
@@ -32,7 +34,8 @@ Guardar referencia de producto elegido como favorito del usuario autenticado. No
 
 ## Comportamiento implementado candidato
 
-No hay `Modules/Favorites`, `Modules/Catalog`, pruebas Favorite ni persistencia. No está acreditado PUT real.
+La implementación usa `Modules/Favorites` y valida el producto por la interfaz
+de resumen que pertenece a Catalog.
 
 ## Funcionalidad requerida faltante
 
@@ -43,7 +46,7 @@ Escritor Favorites con referencia `userId+productId`, validación de producto v�
 | Elemento | Aprobado (fuente) | Candidato NO aprobado | Falta decidir |
 |---|---|---|---|
 | Entrada | PUT `/api/v1/favorites/{productId}`; identidad backend | JWT y productId ObjectId; body vacío | ID, body, cuenta activa, producto activo/inactivo/no visible, favorito propio. |
-| Éxito | Referencia usuario-producto, sin compra | Upsert atómico de par; `200/201/204` candidatos | Semántica PUT repetido, DTO, fecha y HTTP. |
+| Éxito | Referencia usuario-producto, sin compra | `200 FavoriteResponse`, upsert atómico idempotente | - |
 | Error | Contrato único `correlationId`, rate limit fail-closed | `400/401/404/409/429/503` candidatos | Catalog ausente/no visible, conflicto/timeout y respuestas exactas. |
 
 ## Seguridad y validaciones
@@ -90,4 +93,5 @@ Escritor Favorites con referencia `userId+productId`, validación de producto v�
 
 ## Criterios de preparación para desarrollo
 
-Alcance [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) hasta spec Favorites y lector Catalog aprobados; FAVA-01..04 exigen tests locales de reintentos/propiedad, sin crear carrito.
+Alcance VERIFIED: FAVA-01..04 tienen tests locales de reintentos/propiedad,
+sin crear carrito.

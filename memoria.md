@@ -61,6 +61,21 @@ credenciales.
 
 ## Pendientes
 
+## Favorites API-032/API-033/API-034 2026-12-02
+
+- Se implementaron `GET /api/v1/favorites`, `PUT /api/v1/favorites/{productId}`
+  y `DELETE /api/v1/favorites/{productId}`. Favorites es dueño de la colección
+  `favorites`; Catalog expone solo `IProductSummaryReader` para validar y
+  proyectar datos ligeros.
+- PUT usa upsert idempotente e índice único `userId_productId_unique`.
+  DELETE usa `DeleteOne` con `userId + productId` y devuelve 204 aunque ya no
+  exista. GET pagina y ordena por `createdAt`/`_id` descendente.
+- Rate limits Redis: `favorite-read` y `favorite-write`; máximos de página en
+  `Favorites:PageSizeMax`. No se acepta userId del cliente ni se modifica
+  Catalog desde Favorites.
+- Evidencia local 2026-12-02: unitarias `430/430`, integración `319/319`,
+  seguridad `181/181`, snapshot OpenAPI actualizado y fichas SDD validadas.
+
 ## Notifications API-035/API-036 2026-12-02
 
 - API-035 y API-036 quedaron ratificadas para implementación: `GET

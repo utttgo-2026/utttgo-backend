@@ -1,6 +1,6 @@
 # API-032 — Listar favoritos propios · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,7 +8,8 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Arquitectura existente
 
-No existe módulo Favorites ni tests. Compartir repositorio/modelo con API-033/034 cuando se aprueben; usar contratos Catalog/Identity, no acceder a `products` o `users` directamente.
+Favorites tendrá una colección propia y consumirá `IProductSummaryReader` de
+Catalog; no accederá directamente a `products` o `users`.
 
 ## Componentes involucrados
 
@@ -36,7 +37,9 @@ JWT/blacklist → rate limit Redis → validar `page/pageSize` → resolver suje
 
 ## Orden de implementación
 
-DEV-API032-01 ratifica DTO/visibilidad; DEV-API032-02 lector filtrado; DEV-API032-03 integración Catalog opcional; DEV-API032-04 aislamiento/fallos. Verificar implementación de API-033 antes de crear repositorio.
+DEV-API032-01 ratifica DTO/visibilidad; DEV-API032-02 implementa el lector
+filtrado; DEV-API032-03 integra la proyección Catalog; DEV-API032-04 cubre
+aislamiento y fallos.
 
 ## Dependencias y bloqueos
 

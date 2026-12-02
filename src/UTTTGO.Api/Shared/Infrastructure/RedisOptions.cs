@@ -42,6 +42,8 @@ public sealed class RateLimitingOptions
     public RateLimitPolicy ReviewRead { get; set; } = new();
     public RateLimitPolicy NotificationDeviceToken { get; set; } = new();
     public RateLimitPolicy NotificationRead { get; set; } = new();
+    public RateLimitPolicy FavoriteRead { get; set; } = new();
+    public RateLimitPolicy FavoriteWrite { get; set; } = new();
 }
 
 public sealed class RedisRateLimiter(IServiceProvider services, IOptionsMonitor<RateLimitingOptions> options,
@@ -95,6 +97,8 @@ public sealed class RedisRateLimiter(IServiceProvider services, IOptionsMonitor<
                 "review-read" => policies.ReviewRead,
                 "notification-device-token" => policies.NotificationDeviceToken,
                 "notification-read" => policies.NotificationRead,
+                "favorite-read" => policies.FavoriteRead,
+                "favorite-write" => policies.FavoriteWrite,
                 _ => throw new InvalidOperationException("Unknown rate limit policy.")
             };
             if (policy.Limit <= 0 || policy.WindowSeconds <= 0 || string.IsNullOrWhiteSpace(partition))

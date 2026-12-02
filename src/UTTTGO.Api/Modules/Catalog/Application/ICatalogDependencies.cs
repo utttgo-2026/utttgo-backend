@@ -16,6 +16,14 @@ public interface IProductRepository
         string status, CancellationToken cancellationToken);
 }
 
+public interface IProductSummaryReader
+{
+    Task<ProductSummary?> FindSummaryAsync(string productId, CancellationToken cancellationToken);
+}
+
+public sealed record ProductSummary(string ProductId, string SellerId, string Name, decimal Price,
+    int Stock, string Status, DateTime UpdatedAt);
+
 // Identity requests only this owner operation; it must not depend on the full product repository.
 public interface IAccountDeletionCatalog
 {

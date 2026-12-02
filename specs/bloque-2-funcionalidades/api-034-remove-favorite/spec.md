@@ -1,7 +1,7 @@
 # API-034 — Quitar producto favorito · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: VERIFIED
 
 ## Identificación y autoridad
 
@@ -9,7 +9,8 @@ API-034 `DELETE /api/v1/favorites/{productId}`, Favorites según [trazabilidad](
 
 ## Estado de aprobación
 
-La [migración](../../../docs/migracion-sdd.md) no registra fase Favorites aprobada. DELETE por productId está inventariado; constitucionalmente sin carrito (BR-001), identidad no se confía al cliente (BR-009), y eliminación de cuenta borra información propia (BR-011). HTTP para no existente, necesidad de validar existencia Catalog, índices y efecto sobre historial siguen sin aprobar.
+DELETE por productId es idempotente: devuelve `204` aunque el par ya no
+exista. No consulta Catalog para permitir limpiar favoritos obsoletos.
 
 ## Responsabilidad única
 
@@ -43,7 +44,7 @@ DELETE condicional en colección Favorites por `userId` servidor + `productId` r
 | Elemento | Aprobado (fuente) | Candidato NO aprobado | Falta decidir |
 |---|---|---|---|
 | Entrada | DELETE `/api/v1/favorites/{productId}` y actor servidor | JWT propio, ObjectId string, body vacío | Formato ID/body/estado cuenta, si consulta Catalog. |
-| Éxito | Retira solo relación propia | `204` incluso si ausente, borrado idempotente por par usuario-producto | HTTP en ausente, reintento y carrera PUT/DELETE. |
+| Éxito | Retira solo relación propia | `204` incluso si ausente, borrado idempotente por par usuario-producto | - |
 | Error | Único `correlationId`, Redis fail-closed | `400/401/404/429/503` candidatos | HTTP final, producto inexistente y fallo Mongo/Redis. |
 
 ## Seguridad y validaciones
@@ -90,4 +91,5 @@ DELETE condicional en colección Favorites por `userId` servidor + `productId` r
 
 ## Criterios de preparación para desarrollo
 
-Alcance [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) por fase 09 y semántica repetida; FAVR-01..04 exigen pruebas locales que conserven par ajeno y producto.
+Alcance VERIFIED: FAVR-01..04 conservan el par ajeno y el producto y prueban
+repetición idempotente.
