@@ -99,6 +99,12 @@ public sealed class NotificationMongoIndexes(MongoStore store, ILogger<Notificat
                 Builders<NotificationOutboxDocument>.IndexKeys.Ascending(x => x.IdempotencyKey),
                 new CreateIndexOptions { Unique = true, Name = "idempotencyKey_unique" }),
                 cancellationToken: ct);
+
+            var notifications = store.Database.GetCollection<NotificationDocument>("notifications");
+            await notifications.Indexes.CreateOneAsync(new CreateIndexModel<NotificationDocument>(
+                Builders<NotificationDocument>.IndexKeys.Ascending(notification => notification.UserId)
+                    .Descending(notification => notification.CreatedAt),
+                new CreateIndexOptions { Name = "userId_createdAt_desc" }), cancellationToken: ct);
         }
         catch { logger.LogWarning("Notification indexes could not be created; API startup will continue."); }
     }

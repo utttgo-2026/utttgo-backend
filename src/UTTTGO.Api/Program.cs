@@ -92,6 +92,7 @@ builder.Services.AddSingleton<MongoStore>();
 builder.Services.AddHostedService<IdentityMongoIndexes>();
 builder.Services.Configure<RedisOptions>(options => options.Url = builder.Configuration["REDIS_URL"]);
 builder.Services.Configure<RateLimitingOptions>(builder.Configuration.GetSection("RateLimiting"));
+builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection("Notifications"));
 builder.Services.Configure<CatalogSeedOptions>(options =>
     options.Enabled = bool.TryParse(builder.Configuration["CATALOG_SEED_ENABLED"], out var enabled) && enabled);
 builder.Services.Configure<SupabaseJwtOptions>(options =>
@@ -304,7 +305,13 @@ builder.Services.AddSingleton<IDeviceTokenStore, MongoDeviceTokenStore>();
 builder.Services.AddScoped<IDeviceTokenStatusRemover, AdminDeviceTokenStatusRemover>();
 builder.Services.AddScoped<IDeviceTokenService, DeviceTokenService>();
 builder.Services.AddScoped<INotificationsRateLimitGate, RedisNotificationsRateLimitGate>();
+builder.Services.AddScoped<INotificationReadRateLimitGate, RedisNotificationReadRateLimitGate>();
 builder.Services.AddScoped<IValidator<RegisterDeviceTokenRequest>, RegisterDeviceTokenRequestValidator>();
+builder.Services.AddSingleton<INotificationRepository, MongoNotificationRepository>();
+builder.Services.AddScoped<IListNotificationsService, ListNotificationsService>();
+builder.Services.AddScoped<IMarkNotificationReadService, MarkNotificationReadService>();
+builder.Services.AddScoped<IValidator<NotificationsQuery>, NotificationsQueryValidator>();
+builder.Services.AddScoped<IValidator<MarkNotificationReadRequest>, MarkNotificationReadRequestValidator>();
 builder.Services.AddSingleton<INotificationSender, FirebaseAdminNotificationSender>();
 builder.Services.AddSingleton<INotificationEventPublisher, MongoNotificationOutbox>();
 builder.Services.AddHostedService<NotificationMongoIndexes>();

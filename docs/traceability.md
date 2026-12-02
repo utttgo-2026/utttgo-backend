@@ -107,8 +107,8 @@ El orden de trabajo vigente mantiene FCM como prioridad operativa. Reviews ya es
 | API-032 | `GET /api/v1/favorites` | `phase-09-favorites` · — | **Pendiente de fase**; paginación. |
 | API-033 | `PUT /api/v1/favorites/{productId}` | `phase-09-favorites` · — | **Pendiente de fase**; la ficha referencia producto, no oferta: no extender sin ficha. |
 | API-034 | `DELETE /api/v1/favorites/{productId}` | `phase-09-favorites` · — | **Pendiente de fase**. |
-| API-035 | `GET /api/v1/notifications` | `phase-06-notifications-push` · — | **Pendiente de fase**; paginación y alcance al usuario propio. |
-| API-036 | `PATCH /api/v1/notifications/{notificationId}/read` | `phase-06-notifications-push` · — | **Pendiente de fase**; autorización por recurso. |
+| API-035 | `GET /api/v1/notifications` | `specs/bloque-2-funcionalidades/api-035-list-notifications/` · `DEV-API035-01..04` | **Implementado y verificado localmente (2026-12-02)**: usuario propio, paginación, `unread`, orden descendente, índice Mongo compuesto, rate limit y pruebas. |
+| API-036 | `PATCH /api/v1/notifications/{notificationId}/read` | `specs/bloque-2-funcionalidades/api-036-mark-notification-read/` · `DEV-API036-01..04` | **Implementado y verificado localmente (2026-12-02)**: predicado `_id+userId`, 404 uniforme, idempotencia, rate limit y pruebas. |
 | API-037 | `GET /api/v1/orders/{orderId}/messages` | A `spec.md` v0.2 → `plan.md` → `task.md` | **Fusionada y desplegada por PR #69**: lectura paginada `page/pageSize` máximo 50, autorización por contrato de Orders, `404 ORDER_NOT_FOUND` para terceros y persistencia Mongo `orderMessages`; purga posterior pendiente. |
 | API-038 | `POST /api/v1/orders/{orderId}/messages` | A `spec.md` v0.2 → `plan.md` → `task.md` | **Fusionada y desplegada por PR #69**: `{content}` sanitizado 1..1000, `Idempotency-Key`, `404` para terceros y `409 ORDER_CHAT_CLOSED` en terminal; purga/SignalR/FCM posteriores pendientes. |
 

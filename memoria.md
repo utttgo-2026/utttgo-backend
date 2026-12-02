@@ -61,6 +61,23 @@ credenciales.
 
 ## Pendientes
 
+## Notifications API-035/API-036 2026-12-02
+
+- API-035 y API-036 quedaron ratificadas para implementación: `GET
+  /api/v1/notifications` lista solo el `userId` autenticado con paginación,
+  `unread` opcional y orden `createdAt`/`_id` descendente; PATCH devuelve 404
+  uniforme para notificación inexistente o ajena y conserva el primer `readAt`.
+- Notifications es dueño de la colección Mongo `notifications`; el índice
+  compuesto es `userId_createdAt_desc`. El rate limit Redis usa la política
+  `notification-read` y el máximo de página es configurable con
+  `Notifications:PageSizeMax`.
+- Se añadieron unitarias, integración MongoDB Testcontainers, seguridad de
+  token/propiedad y snapshot OpenAPI. Suites locales: unitarias `427/427`,
+  integración `317/317`, seguridad `177/177`.
+- La persistencia de una entrada desde eventos de Orders/Chat sigue siendo
+  responsabilidad del publicador de Notifications y no se inventó un nuevo
+  endpoint de escritura; estos endpoints no envían FCM.
+
 ## Compresión de respuestas 2026-12-02
 
 - La API registra Brotli y Gzip con `CompressionLevel.Fastest`, habilitados para
