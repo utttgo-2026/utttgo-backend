@@ -55,7 +55,7 @@ builder.Services.AddControllers(options => options.Filters.Add<LoginRateLimitPar
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
-    options.MimeTypes = ["application/json", "application/problem+json"];
+    options.MimeTypes = ["application/json"];
     options.Providers.Add<BrotliCompressionProvider>();
     options.Providers.Add<GzipCompressionProvider>();
 });

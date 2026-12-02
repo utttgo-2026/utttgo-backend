@@ -61,6 +61,19 @@ credenciales.
 
 ## Pendientes
 
+## Compresión de respuestas 2026-12-02
+
+- La API registra Brotli y Gzip con `CompressionLevel.Fastest`, habilitados para
+  HTTPS y limitados a `application/json`; `UseResponseCompression` corre antes
+  de autorización y endpoints.
+- ASP.NET Core es el único componente que comprime. Nginx conserva el enrutado
+  y no aplica `gzip`, evitando doble compresión.
+- La prueba de integración solicita `/openapi/v1.json` con `Accept-Encoding:
+  gzip`, verifica `Content-Encoding: gzip` y valida que el JSON descomprimido
+  supera 1 KB.
+- Falta evidencia de la cabecera en un despliegue productivo; no se afirma por
+  las pruebas locales.
+
 ## Aprobación API-040 2026-11-25
 
 - API-040 queda aprobada explícitamente en `specs/bloque-2-funcionalidades/api-040-update-user-status/spec.md`.
