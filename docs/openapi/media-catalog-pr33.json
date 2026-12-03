@@ -10,18 +10,6 @@
     }
   ],
   "paths": {
-    "/openapi": {
-      "get": {
-        "tags": [
-          "UTTTGO.Api"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        }
-      }
-    },
     "/health": {
       "get": {
         "tags": [
@@ -8842,9 +8830,6 @@
     }
   },
   "tags": [
-    {
-      "name": "UTTTGO.Api"
-    },
     {
       "name": "Health"
     },

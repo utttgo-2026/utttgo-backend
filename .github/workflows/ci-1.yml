@@ -378,7 +378,7 @@ jobs:
           set +e
           schemathesis run http://127.0.0.1:8080/openapi/v1.json \
             --checks not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance \
-            --report junit --report-junit-path ci-evidence/schemathesis-junit.xml \
+            --junit-xml ci-evidence/schemathesis-junit.xml \
             --experimental=openapi-3.1 --hypothesis-max-examples=50 --workers 1 2>&1 | tee ci-evidence/schemathesis.log
           status=${PIPESTATUS[0]}
           set -e
