@@ -119,6 +119,21 @@ variable "budget_alert_email" {
   }
 }
 
+variable "alert_email" {
+  description = <<-EOT
+    Email endpoint for the CloudWatch alarm SNS topic. Terraform creates the
+    subscription in PendingConfirmation until the recipient confirms it.
+    Supply it through TF_VAR_alert_email or an ignored local tfvars file.
+  EOT
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$", var.alert_email))
+    error_message = "alert_email debe ser una dirección de correo válida."
+  }
+}
+
 variable "budget_limit_usd" {
   description = "Umbral mensual de alerta de costo en USD. Cualquier cargo real dispara la notificacion."
   type        = number
@@ -135,6 +150,12 @@ variable "github_branch" {
   description = "Rama cuyo workflow despliega a la EC2."
   type        = string
   default     = "main"
+}
+
+variable "github_environment" {
+  description = "GitHub Actions environment allowed to assume the deployment role."
+  type        = string
+  default     = "production"
 }
 
 # Credentials note: supply AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_REGION as

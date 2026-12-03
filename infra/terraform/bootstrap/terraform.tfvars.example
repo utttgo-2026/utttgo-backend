@@ -1,0 +1,4 @@
+aws_region       = "us-east-2"
+project_name     = "utttgo"
+state_bucket_name = "replace-with-globally-unique-state-bucket"
+lock_table_name  = "utttgo-terraform-locks"
