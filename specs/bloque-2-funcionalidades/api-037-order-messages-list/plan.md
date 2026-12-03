@@ -16,7 +16,7 @@ Chat consume el contrato publicado por Orders para participación y estado; no l
 |---|---|---|
 | API | `src/UTTTGO.Api/Modules/Chat/Controllers/OrderMessagesController.cs` | GET con `{orderId}` y paginación. |
 | Aplicación | `src/UTTTGO.Api/Modules/Chat/Application/ChatService.cs` | Participación, lectura y DTO seguro. |
-| Datos | `src/UTTTGO.Api/Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs` | Colección `orderMessages` e índices de orden/idempotencia. |
+| Datos | `src/UTTTGO.Api/Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs` | Colección `orderMessages`, índices de orden/idempotencia e índice TTL `createdAt_ttl_3d`. |
 | Contrato | `IOrderChatParticipantReader` de Orders | Comprador/vendedor/estado; sin colección cruzada. |
 
 ## Secuencia técnica
@@ -32,25 +32,25 @@ JWT/blacklist → rate limit Redis → validar `orderId` → consultar participa
 | Escenario/brecha | Ruta del archivo o componente | Cambio condicionado; decisión previa |
 |---|---|---|
 | MSGL-01/02 | `Modules/Chat/Controllers/OrderMessagesController.cs`, `Modules/Chat/Application/ChatService.cs`, `src/UTTTGO.Api/Program.cs` | Implementado; middleware intacto. |
-| MSGL-01/03/05 | `Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs` | Almacén e índices implementados; purga posterior. |
+| MSGL-01/03/05 | `Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs` | Almacén, índices funcionales e índice TTL implementados. |
 | MSGL-01..05 | `tests/UtttGo.UnitTests/ChatServiceTests.cs`, `tests/UtttGo.IntegrationTests/ChatEndpointTests.cs`, `tests/UtttGo.SecurityTests/ChatSecurityTests.cs` | Suites Release ejecutadas con Docker activo; pruebas específicas cubren sanitización, idempotencia, cierre, perfil inactivo, autenticación y ownership nulo. |
 
 ## Orden de implementación
 
-DEV-API037-01 ratifica DTO y paginación; DEV-API037-02/03 implementan modelo, repositorio, endpoint y autorización; DEV-API037-04 cubre escenarios y fallos. La purga posterior queda separada.
+DEV-API037-01 ratifica DTO y paginación; DEV-API037-02/03 implementan modelo, repositorio, endpoint y autorización; DEV-API037-04 cubre escenarios y fallos, incluido el índice TTL.
 
 ## Dependencias y bloqueos
 
 | Gate transversal o decisión particular (ID original) | Tarea DEV afectada | Evidencia para desbloquear |
 |---|---|---|
-| DEC-005 (almacenamiento, disparador, purga) | Purga posterior | Acta y job UTC; no bloquea REST de esta entrega. |
+| DEC-005 (almacenamiento, retención y purga) | DEV-API037-02/04 | Índice TTL MongoDB y prueba de definición; no requiere job de aplicación. |
 | Gate de fase 07 (spec → plan → task) | DEV-API037-01..04 | Ratificación de esta ficha, plan y task. |
 | Contrato de participación de Orders | DEV-API037-02/03 | `IOrderChatParticipantReader` publicado por Orders. |
 | DEC-003 (cuenta eliminada con chat compartido) | DEV-API037-04 | Política de privacidad aprobada. |
 
 ## Estrategia de pruebas
 
-Unitarias de participación, orden y paginación; integración `WebApplicationFactory` con Mongo/Redis locales (Testcontainers) para dos participantes y un tercero; seguridad con JWT revocado, Redis/Mongo caídos y pedido ajeno; purga con reloj controlado solo tras diseño aprobado. Dobles no equivalen a integración externa; sin producción. Comandos: `dotnet test tests/UtttGo.UnitTests/UtttGo.UnitTests.csproj -c Release --no-build` y las suites de integración/seguridad con evidencia fechada.
+Unitarias de participación, orden y paginación; integración con MongoDB Testcontainers para participantes, índices e índice TTL; seguridad con JWT revocado, Redis/Mongo caídos y pedido ajeno. Dobles no equivalen a integración externa; sin producción. Comandos: `dotnet test tests/UtttGo.UnitTests/UtttGo.UnitTests.csproj -c Release --no-build` y las suites de integración/seguridad con evidencia fechada.
 
 ## Seguridad, errores y observabilidad
 
@@ -58,4 +58,4 @@ JWT/blacklist y rate limit distribuido fail-closed, autorización por participac
 
 ## Criterios de cierre técnico
 
-MSGL-01, MSGL-02, MSGL-04 y MSGL-05 con pruebas de REST, seguridad y almacenamiento; build Release, `dotnet format` y suites pertinentes en verde. La purga queda como tarea posterior.
+MSGL-01..05 con pruebas de REST, seguridad, almacenamiento e índice TTL; build Release, `dotnet format` y suites pertinentes en verde.
