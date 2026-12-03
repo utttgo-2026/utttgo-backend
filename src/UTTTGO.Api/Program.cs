@@ -399,6 +399,9 @@ app.Use(async (context, next) =>
             authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             headers["Cache-Control"] = "no-store";
 
+        if (context.Response.StatusCode == StatusCodes.Status404NotFound)
+            headers["Cache-Control"] = "no-store";
+
         headers.Remove("Server");
         headers.Remove("X-Powered-By");
         return Task.CompletedTask;
