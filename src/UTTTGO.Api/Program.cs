@@ -383,24 +383,39 @@ app.MapOpenApi();
 app.MapGet("/openapi", () => Results.Content(OpenApiUiPage.Html, "text/html; charset=utf-8"))
     .ExcludeFromDescription();
 
-app.UseStatusCodePages(async statusContext =>
+app.Use(async (context, next) =>
 {
-    var response = statusContext.HttpContext.Response;
-    if (response.HasStarted || response.ContentLength is > 0 || response.StatusCode is < 400 or >= 600)
-        return;
-
-    var (code, message) = response.StatusCode switch
+    var response = context.Response;
+    var originalBody = response.Body;
+    await using var bufferedBody = new MemoryStream();
+    response.Body = bufferedBody;
+    try
     {
-        StatusCodes.Status400BadRequest => ("INVALID_REQUEST", "Solicitud inválida."),
-        StatusCodes.Status401Unauthorized => ("UNAUTHORIZED", "Sesión no autorizada."),
-        StatusCodes.Status403Forbidden => ("FORBIDDEN", "Acceso denegado."),
-        StatusCodes.Status404NotFound => ("NOT_FOUND", "Recurso no encontrado."),
-        StatusCodes.Status405MethodNotAllowed => ("METHOD_NOT_ALLOWED", "Método no permitido."),
-        _ => ("REQUEST_FAILED", "No se pudo procesar la solicitud.")
-    };
+        await next();
+        if (bufferedBody.Length == 0 && response.StatusCode is >= 400 and < 600)
+        {
+            var (code, message) = response.StatusCode switch
+            {
+                StatusCodes.Status400BadRequest => ("INVALID_REQUEST", "Solicitud inválida."),
+                StatusCodes.Status401Unauthorized => ("UNAUTHORIZED", "Sesión no autorizada."),
+                StatusCodes.Status403Forbidden => ("FORBIDDEN", "Acceso denegado."),
+                StatusCodes.Status404NotFound => ("NOT_FOUND", "Recurso no encontrado."),
+                StatusCodes.Status405MethodNotAllowed => ("METHOD_NOT_ALLOWED", "Método no permitido."),
+                _ => ("REQUEST_FAILED", "No se pudo procesar la solicitud.")
+            };
 
-    response.ContentType = "application/json";
-    await response.WriteAsJsonAsync(ApiError.Create(statusContext.HttpContext, response.StatusCode, code, message));
+            response.ContentLength = null;
+            response.ContentType = "application/json";
+            await response.WriteAsJsonAsync(ApiError.Create(context, response.StatusCode, code, message));
+        }
+
+        bufferedBody.Position = 0;
+        await bufferedBody.CopyToAsync(originalBody);
+    }
+    finally
+    {
+        response.Body = originalBody;
+    }
 });
 
 app.Use(async (context, next) =>
