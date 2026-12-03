@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
 using StackExchange.Redis;
+using System.Text.Json;
 using UTTTGO.Api.Modules.Admin.Application;
 using UTTTGO.Api.Modules.Admin.Contracts;
 using UTTTGO.Api.Modules.Admin.Infrastructure;
@@ -408,10 +409,10 @@ app.Use(async (context, next) =>
                 _ => ("REQUEST_FAILED", "No se pudo procesar la solicitud.")
             };
 
-            response.ContentLength = null;
             response.ContentType = "application/json";
-            await response.WriteAsJsonAsync(ApiError.Create(context, response.StatusCode, code, message));
-            response.ContentLength = bufferedBody.Length;
+            var payload = JsonSerializer.SerializeToUtf8Bytes(ApiError.Create(context, response.StatusCode, code, message));
+            response.ContentLength = payload.Length;
+            await response.Body.WriteAsync(payload, context.RequestAborted);
         }
 
         bufferedBody.Position = 0;
