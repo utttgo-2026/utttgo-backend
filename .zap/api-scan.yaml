@@ -27,7 +27,6 @@ jobs:
   - type: activeScan
     parameters:
       context: api
-      policy: API-Minimal
       maxScanDurationInMins: 2
       maxRuleDurationInMins: 1
       threadPerHost: 2
