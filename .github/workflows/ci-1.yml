@@ -311,8 +311,9 @@ jobs:
             zap-baseline.py -I -m 1 -t http://127.0.0.1:8080/openapi/v1.json -c /zap/rules/rules.tsv \
             -z "-config spider.maxDepth=0 -config spider.maxChildren=0" \
             -J zap-baseline.json -r zap-baseline.html -w zap-baseline.md
-          docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
-            zap.sh -cmd -autorun /zap/rules/api-scan.yaml
+          # The API owns host port 8080; keep the second ZAP proxy and its home isolated.
+          docker run --rm --init --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
+            zap.sh -cmd -port 8090 -dir /tmp/zap-api-home -autorun /zap/rules/api-scan.yaml
       - name: Publish DAST summary
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" ci-evidence && python3 scripts/ci/devsecops.py dast
