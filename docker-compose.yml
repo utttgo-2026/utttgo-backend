@@ -32,6 +32,10 @@ services:
       S3_BUCKET_IMAGES: ${S3_BUCKET_IMAGES:-}
       AWS_REGION: ${AWS_REGION:-us-east-2}
       CATALOG_SEED_ENABLED: ${CATALOG_SEED_ENABLED:-false}
+      DEMO_ADMIN_SEED_ENABLED: ${DEMO_ADMIN_SEED_ENABLED:-false}
+      DEMO_ADMIN_SUPABASE_USER_ID: ${DEMO_ADMIN_SUPABASE_USER_ID:-}
+      DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-}
+      DEMO_ADMIN_DISPLAY_NAME: ${DEMO_ADMIN_DISPLAY_NAME:-}
       FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-/run/secrets/firebase-credentials.json}
     volumes:
       - type: bind
@@ -62,7 +66,7 @@ services:
       - --appendfsync
       - everysec
       - --maxmemory
-      - 96mb
+      - 256mb
       - --maxmemory-policy
       - noeviction
     volumes:

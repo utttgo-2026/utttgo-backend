@@ -4,7 +4,7 @@ name: CD-Deploy Backend (EC2)
 # Se ejecuta SOLO después de que CI-1 termine en verde sobre el mismo push a main.
 #
 # Desde 2026-11-18 (DEC-022) la imagen se construye en GitHub Actions y se
-# publica en GHCR con el tag del commit: la instancia solo hace
+# publica en GHCR con tags inmutables SHA/SemVer: la instancia solo hace
 # "docker compose pull api && docker compose up -d --no-build". El build de
 # .NET en la t3.micro (1 vCPU / 1 GiB) tardaba ~29-45 min y hacia fallar el
 # despliegue por timeout (run 44255395753).
@@ -13,10 +13,10 @@ name: CD-Deploy Backend (EC2)
 # el contenido de infra/ssm/deploy.sh del commit objetivo). El puerto 22 del
 # Security Group permanece cerrado (DEC-020).
 #
-# El SCP de la organizacion deniega iam:CreateOpenIDConnectProvider, por lo que
-# GitHub Actions no puede autenticarse en AWS por OIDC en esta cuenta. CD-1 usa un
-# usuario IAM de privilegio minimo (utttgo-dev-github-actions-deploy) cuya clave
-# vive en los secretos AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY del repositorio.
+# CD-1 autentica en AWS mediante GitHub OIDC. El ARN del rol no es secreto y se
+# configura como variable del environment production: AWS_DEPLOY_ROLE_ARN.
+# El método legacy con AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY queda comentado
+# hasta validar OIDC en producción.
 on:
   workflow_run:
     workflows: ['CI-1 Backend (local doubles)']
@@ -28,11 +28,11 @@ on:
         required: true
         type: string
 
-# contents: read para leer el repositorio. No se requiere id-token: OIDC esta
-# bloqueado por el SCP de la organizacion. packages: write solo en el job que
-# publica la imagen en GHCR.
+# contents: read para leer el repositorio. id-token: write solo se usa para la
+# firma keyless de Cosign; packages: write solo en el job que publica GHCR.
 permissions:
   contents: read
+  id-token: write
 
 # Nunca cancelar un despliegue en curso: dos despliegues simultaneos se contradicen.
 concurrency:
@@ -84,13 +84,16 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     outputs:
       image: ${{ steps.tag.outputs.image }}
+      image_digest: ${{ steps.image.outputs.digest && format('{0}@{1}', env.GHCR_IMAGE, steps.image.outputs.digest) }}
       needs_token: ${{ steps.publish.outputs.needs_token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.gate.outputs.target_sha }}
+          fetch-depth: 0
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
@@ -101,22 +104,49 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Construir y publicar la imagen por commit
+      - name: Resolver tags inmutables SHA/SemVer
+        id: tags
+        env:
+          TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          tags="${GHCR_IMAGE}:${TARGET_SHA}"
+          version="$(git describe --tags --exact-match "$TARGET_SHA" 2>/dev/null || true)"
+          if [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+            version="${version#v}"
+            tags+=$'\n'"${GHCR_IMAGE}:${version}"
+          fi
+          {
+            echo 'tags<<EOF'
+            printf '%s\n' "$tags"
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+          printf 'Publishing immutable tags:\n%s\n' "$tags"
+
+      - name: Construir y publicar la imagen por SHA/SemVer
         id: image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           push: true
-          provenance: false
-          tags: |
-            ${{ env.GHCR_IMAGE }}:${{ needs.gate.outputs.target_sha }}
-            ${{ env.GHCR_IMAGE }}:latest
+          provenance: true
+          sbom: true
+          tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
       - name: Exponer el tag de la imagen publicada
         id: tag
         run: echo "image=${GHCR_IMAGE}:${{ needs.gate.outputs.target_sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Instalar Cosign
+        uses: sigstore/cosign-installer@1aa8e0f2454b781fbf0fbf306a4c9533a0c57409 # v3.7.0
+
+      - name: Firmar imagen publicada (keyless)
+        env:
+          COSIGN_EXPERIMENTAL: '1'
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: cosign sign --yes "${GHCR_IMAGE}@${IMAGE_DIGEST}"
 
       # Si el paquete de GHCR es publico, la instancia descarga sin credenciales.
       # Si es privado, el deploy usa un token de solo lectura (nunca impreso).
@@ -146,21 +176,37 @@ jobs:
     permissions:
       contents: read
       packages: read
+      id-token: write
     environment:
       name: production
       url: ${{ vars.PRODUCTION_BASE_URL }}
     steps:
-      - name: Comprobar credenciales de AWS
+      - name: Configurar credenciales AWS mediante OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: github-actions-cd-${{ github.run_id }}
+
+      - name: Comprobar identidad AWS OIDC
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
         run: |
           set -euo pipefail
-          if [ -z "${AWS_ACCESS_KEY_ID:-}" ] || [ -z "${AWS_SECRET_ACCESS_KEY:-}" ]; then
-            echo "Faltan los secretos AWS_ACCESS_KEY_ID y/o AWS_SECRET_ACCESS_KEY del usuario IAM de despliegue." >&2
+          if [ -z "${AWS_DEPLOY_ROLE_ARN:-}" ]; then
+            echo "Falta la variable AWS_DEPLOY_ROLE_ARN del environment production." >&2
             exit 1
           fi
-          aws sts get-caller-identity --query 'User.UserName' --output text
+          aws sts get-caller-identity --query 'Arn' --output text
+
+      # LEGACY FALLBACK: no activar hasta que OIDC falle y exista aprobación
+      # explícita. Después de validar OIDC en producción, eliminar este bloque
+      # y revocar las claves del usuario IAM legacy.
+      # - name: Comprobar credenciales AWS legacy
+      #   env:
+      #     AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      #     AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      #   run: aws sts get-caller-identity --query 'User.UserName' --output text
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -170,11 +216,9 @@ jobs:
         id: deploy
         env:
           TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
-          API_IMAGE: ${{ needs.build_image.outputs.image }}
+          API_IMAGE: ${{ needs.build_image.outputs.image_digest }}
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ needs.build_image.outputs.needs_token == 'true' && secrets.GITHUB_TOKEN || '' }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
 
@@ -306,20 +350,18 @@ jobs:
         if: always()
         env:
           TARGET_SHA: ${{ needs.gate.outputs.target_sha }}
-          API_IMAGE: ${{ needs.build_image.outputs.image }}
+          API_IMAGE: ${{ needs.build_image.outputs.image_digest }}
           API_BASE: ${{ vars.PRODUCTION_BASE_URL }}
           DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
           DEPLOYED_SHA: ${{ steps.deploy.outputs.deployed_sha }}
           HTTPS_STATUS: ${{ steps.https_smoke.outputs.code }}
           LOG_GROUP: /utttgo/api/dev
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           set -euo pipefail
           mkdir -p ci-evidence
           {
             printf 'CD backend UTTT-GO\n'
-            printf 'Transporte: AWS Systems Manager (send-command) con usuario IAM de privilegio minimo\n'
+            printf 'Transporte: AWS Systems Manager (send-command) con rol GitHub OIDC de privilegio minimo\n'
             printf 'SHA objetivo: %s\n' "$TARGET_SHA"
             printf 'SHA desplegado (git rev-parse HEAD en la instancia): %s\n' "${DEPLOYED_SHA:-no verificable}"
             printf 'Imagen: %s\n' "${API_IMAGE:-no publicada}"
@@ -332,12 +374,10 @@ jobs:
 
           # Los logs de los contenedores se publican en CloudWatch Logs con el
           # driver awslogs de Docker; el runner los consulta para la evidencia.
-          if [ -n "${AWS_ACCESS_KEY_ID:-}" ] && [ -n "${AWS_SECRET_ACCESS_KEY:-}" ]; then
-            {
-              printf '\nUltimos eventos de %s:\n' "$LOG_GROUP"
-              aws logs tail "$LOG_GROUP" --since 10m --format short 2>/dev/null | tail -n 40
-            } >> ci-evidence/cd-deploy.txt
-          fi
+          {
+            printf '\nUltimos eventos de %s:\n' "$LOG_GROUP"
+            aws logs tail "$LOG_GROUP" --since 10m --format short 2>/dev/null | tail -n 40
+          } >> ci-evidence/cd-deploy.txt
 
       - name: Subir evidencia (sin secretos ni logs crudos)
         if: always()
