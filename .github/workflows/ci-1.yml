@@ -262,7 +262,7 @@ jobs:
   dast:
     needs: container
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       MONGODB_URI: mongodb://mongo:27017
       MONGODB_DATABASE: utttgo
@@ -300,7 +300,7 @@ jobs:
             echo "Waiting for health... ($i/24)"
             sleep 5
           done
-      - name: ZAP baseline + API scan (blocking)
+      - name: ZAP baseline + bounded API scan (blocking)
         run: |
           set -euo pipefail
           mkdir -p ci-evidence
@@ -312,9 +312,7 @@ jobs:
             -z "-config spider.maxDepth=0 -config spider.maxChildren=0" \
             -J zap-baseline.json -r zap-baseline.html -w zap-baseline.md
           docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
-            zap-api-scan.py -I -T 5 -t http://127.0.0.1:8080/openapi/v1.json -f openapi -c /zap/rules/rules.tsv \
-            -z "-config ascan.threadPerHost=2 -config ascan.maxScanDurationInMins=4" \
-            -J zap-api.json -r zap-api.html -w zap-api-warnings.md
+            zap.sh -cmd -autorun /zap/rules/api-scan.yaml
       - name: Publish DAST summary
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" ci-evidence && python3 scripts/ci/devsecops.py dast
