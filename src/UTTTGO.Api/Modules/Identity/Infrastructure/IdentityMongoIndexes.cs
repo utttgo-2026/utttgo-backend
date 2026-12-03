@@ -28,9 +28,10 @@ public sealed class IdentityMongoIndexes(MongoStore store, IOptions<MongoOptions
                     .Descending(user => user.CreatedAt), new CreateIndexOptions { Name = "roles_createdAt_desc" })
             ], cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("MongoDB index creation failed; API startup will continue.");
+            logger.LogCritical(ex, "MongoDB Identity index initialization failed.");
+            throw new InvalidOperationException("MongoDB Identity index initialization failed.", ex);
         }
     }
 

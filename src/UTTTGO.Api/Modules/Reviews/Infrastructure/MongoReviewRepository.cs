@@ -5,7 +5,7 @@ using UTTTGO.Api.Shared.Infrastructure;
 
 namespace UTTTGO.Api.Modules.Reviews.Infrastructure;
 
-public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository
+public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository, IWeeklyReviewMetricsReader
 {
     private IMongoCollection<ReviewDocument> Reviews => store.Database.GetCollection<ReviewDocument>("reviews");
 
@@ -20,7 +20,10 @@ public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository
             ProductId = review.ProductId,
             Rating = review.Rating,
             Comment = review.Comment,
-            CreatedAt = review.CreatedAt
+            CreatedAt = review.CreatedAt,
+            Version = 0,
+            ModerationStatus = "APPROVED",
+            ModeratedBy = null
         };
         try
         {
@@ -54,6 +57,35 @@ public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository
     public async Task<ReviewRatings> GetRatingsForProductAsync(string productId,
         CancellationToken cancellationToken) => await GetRatingsAsync(
             Builders<ReviewDocument>.Filter.Eq(item => item.ProductId, productId), cancellationToken);
+
+    public async Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion,
+        string status, string actorId, DateTime moderatedAt, CancellationToken cancellationToken)
+    {
+        if (!ObjectId.TryParse(reviewId, out var id)) return new(ReviewModerationWriteOutcome.NotFound);
+        var filter = Builders<ReviewDocument>.Filter.Eq(item => item.Id, id);
+        var current = await Reviews.Find(filter).Project(item => new { item.Version }).FirstOrDefaultAsync(cancellationToken);
+        if (current is null) return new(ReviewModerationWriteOutcome.NotFound);
+        if (current.Version != expectedVersion) return new(ReviewModerationWriteOutcome.Conflict);
+        var update = Builders<ReviewDocument>.Update.Set(item => item.ModerationStatus, status)
+            .Set(item => item.ModeratedBy, actorId)
+            .Set(item => item.ModeratedAt, moderatedAt).Inc(item => item.Version, 1);
+        var updated = await Reviews.FindOneAndUpdateAsync(filter & Builders<ReviewDocument>.Filter.Eq(item => item.Version, expectedVersion), update,
+            new FindOneAndUpdateOptions<ReviewDocument> { ReturnDocument = ReturnDocument.After }, cancellationToken);
+        return updated is null ? new(ReviewModerationWriteOutcome.Conflict) :
+            new(ReviewModerationWriteOutcome.Updated, new(updated.Id.ToString(), updated.Version,
+                updated.ModerationStatus, updated.ModeratedBy ?? actorId, updated.ModeratedAt));
+    }
+
+    public async Task<WeeklyReviewMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,
+        CancellationToken cancellationToken)
+    {
+        var match = new BsonDocument("$match", new BsonDocument {
+            { "createdAt", new BsonDocument { { "$gte", fromUtc }, { "$lt", toUtc } } }
+        });
+        var count = new BsonDocument("$count", "count");
+        var rows = await Reviews.Aggregate<BsonDocument>(new[] { match, count }).ToListAsync(cancellationToken);
+        return new(rows.Count == 0 ? 0 : rows[0].GetValue("count", 0).ToInt64());
+    }
 
     private async Task<ReviewRatings> GetRatingsAsync(FilterDefinition<ReviewDocument> filter,
         CancellationToken cancellationToken)

@@ -1,14 +1,18 @@
+using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 using UTTTGO.Api.Modules.Favorites.Application;
 using UTTTGO.Api.Shared.Infrastructure;
 
 namespace UTTTGO.Api.Modules.Favorites.Infrastructure;
 
-public sealed class FavoriteMongoIndexes(MongoStore store, ILogger<FavoriteMongoIndexes> logger)
+public sealed class FavoriteMongoIndexes(MongoStore store, IOptions<MongoOptions> options,
+    ILogger<FavoriteMongoIndexes> logger)
     : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(options.Value.Uri)) return;
+
         try
         {
             var collection = store.Database.GetCollection<FavoriteDocument>("favorites");
@@ -22,9 +26,10 @@ public sealed class FavoriteMongoIndexes(MongoStore store, ILogger<FavoriteMongo
                     new CreateIndexOptions { Name = "userId_createdAt_desc" })
             ], cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("Favorite indexes could not be created; API startup will continue.");
+            logger.LogCritical(ex, "MongoDB Favorites index initialization failed.");
+            throw new InvalidOperationException("MongoDB Favorites index initialization failed.", ex);
         }
     }
 

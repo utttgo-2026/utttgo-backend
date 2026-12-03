@@ -24,3 +24,11 @@ public sealed record SellerReviewsQuery(int Page, int PageSize)
     public const int MaxPage = 1000;
     public const int MaxPageSize = 50;
 }
+
+public sealed class ReviewModerationRequest
+{
+    public string? Status { get; set; }
+    public long? Version { get; set; }
+}
+public sealed record ReviewModerationResponse(string ReviewId, string Status, long Version,
+    string ModeratedBy, DateTime ModeratedAt);

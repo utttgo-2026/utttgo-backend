@@ -1,6 +1,7 @@
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
+using Microsoft.Extensions.Options;
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Shared.Infrastructure;
 
@@ -109,10 +110,12 @@ public sealed class AccountDeletionOperationDocument
     public DateTime UpdatedAt { get; set; }
 }
 
-public sealed class AccountDeletionOperationIndexes(MongoStore store) : IHostedService
+public sealed class AccountDeletionOperationIndexes(MongoStore store, IOptions<MongoOptions> options) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(options.Value.Uri)) return;
+
         try
         {
             var collection = store.Database.GetCollection<AccountDeletionOperationDocument>("accountDeletionOperations");
@@ -125,9 +128,9 @@ public sealed class AccountDeletionOperationIndexes(MongoStore store) : IHostedS
                         .Ascending(x => x.UpdatedAt).Ascending(x => x.CreatedAt),
                     new CreateIndexOptions { Name = "recovery_queue" })], cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            // The owning store will retry reads/writes; startup must remain fail-closed.
+            throw new InvalidOperationException("MongoDB account deletion index initialization failed.", ex);
         }
     }
 

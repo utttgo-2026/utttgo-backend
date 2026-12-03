@@ -10,6 +10,8 @@ public interface IReviewRepository
         CancellationToken cancellationToken);
     Task<ReviewRatings> GetRatingsForSellerAsync(string sellerId, CancellationToken cancellationToken);
     Task<ReviewRatings> GetRatingsForProductAsync(string productId, CancellationToken cancellationToken);
+    Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion,
+        string status, string actorId, DateTime moderatedAt, CancellationToken cancellationToken);
 }
 
 public interface IReviewsRateLimitGate
@@ -24,3 +26,15 @@ public sealed record ReviewRecord(string ReviewId, string OrderId, string BuyerU
 public sealed record ReviewPage(IReadOnlyList<ReviewRecord> Items, long Total);
 
 public sealed record ReviewRatings(decimal? Average, long Count, IReadOnlyDictionary<int, long> Breakdown);
+public sealed record ReviewModerationTarget(string ReviewId, long Version, string ModerationStatus,
+    string ModeratedBy, DateTime? ModeratedAt);
+public enum ReviewModerationWriteOutcome { Updated, NotFound, Conflict }
+public sealed record ReviewModerationWriteResult(ReviewModerationWriteOutcome Outcome,
+    ReviewModerationTarget? Review = null);
+public sealed record WeeklyReviewMetrics(long NewReviewsCount);
+// Published aggregate-only read contract. Consumers never receive review documents.
+public interface IWeeklyReviewMetricsReader
+{
+    Task<WeeklyReviewMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,
+        CancellationToken cancellationToken);
+}

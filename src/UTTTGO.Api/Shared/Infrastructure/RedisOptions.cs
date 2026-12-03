@@ -44,6 +44,9 @@ public sealed class RateLimitingOptions
     public RateLimitPolicy NotificationRead { get; set; } = new();
     public RateLimitPolicy FavoriteRead { get; set; } = new();
     public RateLimitPolicy FavoriteWrite { get; set; } = new();
+    public RateLimitPolicy AdminCategoryWrite { get; set; } = new();
+    public RateLimitPolicy AdminReviewModeration { get; set; } = new();
+    public RateLimitPolicy AdminWeeklyReport { get; set; } = new();
 }
 
 public sealed class RedisRateLimiter(IServiceProvider services, IOptionsMonitor<RateLimitingOptions> options,
@@ -99,6 +102,9 @@ public sealed class RedisRateLimiter(IServiceProvider services, IOptionsMonitor<
                 "notification-read" => policies.NotificationRead,
                 "favorite-read" => policies.FavoriteRead,
                 "favorite-write" => policies.FavoriteWrite,
+                "admin-category-write" => policies.AdminCategoryWrite,
+                "admin-review-moderation" => policies.AdminReviewModeration,
+                "admin-weekly-report" => policies.AdminWeeklyReport,
                 _ => throw new InvalidOperationException("Unknown rate limit policy.")
             };
             if (policy.Limit <= 0 || policy.WindowSeconds <= 0 || string.IsNullOrWhiteSpace(partition))

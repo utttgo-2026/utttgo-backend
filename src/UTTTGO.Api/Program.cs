@@ -94,6 +94,14 @@ builder.Services.AddSingleton<IMongoClient>(services =>
 });
 builder.Services.AddSingleton<MongoStore>();
 builder.Services.AddHostedService<IdentityMongoIndexes>();
+builder.Services.Configure<DemoAdminSeedOptions>(options =>
+{
+    options.Enabled = builder.Configuration.GetValue<bool>("DEMO_ADMIN_SEED_ENABLED");
+    options.SupabaseUserId = builder.Configuration["DEMO_ADMIN_SUPABASE_USER_ID"];
+    options.Email = builder.Configuration["DEMO_ADMIN_EMAIL"];
+    options.DisplayName = builder.Configuration["DEMO_ADMIN_DISPLAY_NAME"];
+});
+builder.Services.AddHostedService<DemoAdminSeedHostedService>();
 builder.Services.Configure<RedisOptions>(options => options.Url = builder.Configuration["REDIS_URL"]);
 builder.Services.Configure<RateLimitingOptions>(builder.Configuration.GetSection("RateLimiting"));
 builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection("Notifications"));
@@ -239,6 +247,10 @@ builder.Services.AddScoped<IListProductsService, ListProductsService>();
 builder.Services.AddScoped<IListOwnProductsService, ListOwnProductsService>();
 builder.Services.AddScoped<IGetProductService, GetProductService>();
 builder.Services.AddScoped<IListCategoriesService, ListCategoriesService>();
+builder.Services.AddScoped<IAdminCategoryService, AdminCategoryService>();
+builder.Services.AddScoped<IAdminCategoryRateLimitGate, RedisAdminCategoryRateLimitGate>();
+builder.Services.AddScoped<IValidator<CreateCategoryRequest>, CreateCategoryRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateCategoryRequest>, UpdateCategoryRequestValidator>();
 builder.Services.AddScoped<ICreateProductService, CreateProductService>();
 builder.Services.AddScoped<IUpdateProductService, UpdateProductService>();
 builder.Services.AddScoped<IUpdateProductAvailabilityService, UpdateProductAvailabilityService>();
@@ -284,6 +296,7 @@ builder.Services.AddSingleton<IOrderRepository>(services =>
     services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IActiveOrderReader>(services => services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IDeliveredOrderReader>(services => services.GetRequiredService<MongoOrderRepository>());
+builder.Services.AddSingleton<IWeeklyOrderMetricsReader>(services => services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IOrderChatParticipantReader>(services =>
     services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IOrderAuditWriter, MongoOrderAuditWriter>();
@@ -301,6 +314,12 @@ builder.Services.AddScoped<IValidator<CreateReviewRequest>, CreateReviewRequestV
 builder.Services.AddScoped<IValidator<SellerReviewsQuery>, SellerReviewsQueryValidator>();
 builder.Services.AddSingleton<MongoReviewRepository>();
 builder.Services.AddSingleton<IReviewRepository>(services => services.GetRequiredService<MongoReviewRepository>());
+builder.Services.AddSingleton<IWeeklyReviewMetricsReader>(services => services.GetRequiredService<MongoReviewRepository>());
+builder.Services.AddSingleton<IReviewModerationAudit, MongoReviewModerationAudit>();
+builder.Services.AddScoped<IAdminReviewModerationRateLimitGate, RedisAdminReviewModerationRateLimitGate>();
+builder.Services.AddScoped<IAdminWeeklyReportRateLimitGate, RedisAdminWeeklyReportRateLimitGate>();
+builder.Services.AddScoped<IModerateReviewService, ModerateReviewService>();
+builder.Services.AddScoped<IWeeklyReportService, WeeklyReportService>();
 builder.Services.AddScoped<IReviewsRateLimitGate, RedisReviewsRateLimitGate>();
 builder.Services.AddScoped<ICreateReviewService, CreateReviewService>();
 builder.Services.AddScoped<ListSellerReviewsService>();
@@ -335,6 +354,7 @@ builder.Services.AddSingleton<IOrderMessageRepository, MongoOrderMessageReposito
 builder.Services.AddScoped<IChatRateLimitGate, RedisChatRateLimitGate>();
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddHostedService<ChatMongoIndexes>();
+builder.Services.AddHostedService<MongoIndexStartupCheck>();
 
 if (builder.Environment.IsEnvironment("LocalStaging") &&
     builder.Configuration.GetValue<bool>("LOCAL_STAGING_ENABLED"))

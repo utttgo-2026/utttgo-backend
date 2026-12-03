@@ -28,9 +28,10 @@ public sealed class SellersMongoIndexes(MongoStore store, IOptions<MongoOptions>
                     .Descending(item => item.UpdatedAt), new CreateIndexOptions { Name = "status_updatedAt_desc" })
             ], cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("MongoDB index creation failed; API startup will continue.");
+            logger.LogCritical(ex, "MongoDB Sellers index initialization failed.");
+            throw new InvalidOperationException("MongoDB Sellers index initialization failed.", ex);
         }
     }
 
