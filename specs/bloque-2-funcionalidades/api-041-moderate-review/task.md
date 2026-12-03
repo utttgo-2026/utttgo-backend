@@ -1,6 +1,6 @@
 # API-041 — Moderar reseña · task
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,16 +8,16 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Tareas ejecutables sin cambiar contrato
 
-Ninguna técnica READY: la fuente de estados de moderación (fase-10 o fase Reviews) no existe y la moderación de texto no está aprobada.
+DEV-API041-01 está cerrada por la ratificación del propietario: estados, DTO, CAS, auditoría y códigos quedan definidos en `spec.md`.
 
 ## Tareas bloqueadas hasta decisión y gates SDD
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción exacta; resultado esperado; prueba/comando y evidencia | Estado |
 |---|---|---|---|
-| DEV-API041-01 · DOCUMENTAL definir contrato de moderación | API-041, ADMR-01/02/04; `spec.md`, `plan.md`, `task.md` | Tras fuente aprobada: fijar estados y transiciones, DTO del PATCH, códigos ante inexistente/transición inválida y efecto en API-031; sin inventar payload (API-030). **Hecho**: acta identificable y `python scripts/validate-sdd-atomic.py specs/bloque-2-funcionalidades/api-041-moderate-review` sin errores. | BLOCKED |
-| DEV-API041-02 · IMPLEMENTACION contrato de Reviews y endpoint | API-041, ADMR-01/02/04; `src/UTTTGO.Api/Modules/Reviews/…`, `src/UTTTGO.Api/Modules/Admin/Controllers/AdminReviewModerationController.cs`, `src/UTTTGO.Api/Program.cs` | Depende de DEV-API041-01: Reviews publica `IReviewModerationWriter` tras su frontera; Admin expone el PATCH sin colecciones cruzadas ni cambios de middleware. **Hecho**: `ReviewModerationEndpointTests.cs` cubre transición válida y `404` con build Release verde. | BLOCKED |
-| DEV-API041-03 · IMPLEMENTACION auditoría y guardas | API-041, ADMR-03/05; `src/UTTTGO.Api/Modules/Admin/Application/ReviewModerationService.cs`, `src/UTTTGO.Api/Modules/Admin/Infrastructure/UnconfiguredAdminUsersDependencies.cs` | Depende de DEV-API041-02: rol Admin local, tasa distribuida y auditoría previa al `200` con fail-closed. **Hecho**: `ReviewModerationTests.cs` cubre guardas y auditoría fallida con build Release verde. | BLOCKED |
-| DEV-API041-04 · QA_TECNICA escenarios y fallos | API-041, ADMR-01..05; `tests/UtttGo.UnitTests/ReviewModerationTests.cs`, `tests/UtttGo.IntegrationTests/ReviewModerationEndpointTests.cs`, `tests/UtttGo.SecurityTests/ReviewModerationSecurityTests.cs` | Depende de DEV-API041-02/03: JWT revocado, rol forjado, reseña ajena, transición inválida, Redis/Mongo caídos y rate limit. **Hecho**: evidencia fechada de build, formato y tres suites en verde sin usar producción. | BLOCKED |
+| DEV-API041-01 · DOCUMENTAL definir contrato de moderación | API-041, ADMR-01/02/04 | Estados `APPROVED`/`REJECTED`/`HIDDEN`, `{status,version}`, CAS y auditoría ratificados. **Hecho**: `spec.md` actualizado y validado 2026-12-02. | DONE |
+| DEV-API041-02 · IMPLEMENTACION contrato de Reviews y endpoint | API-041, ADMR-01/02/04; `src/UTTTGO.Api/Modules/Reviews/…`, `src/UTTTGO.Api/Modules/Reviews/Controllers/AdminReviewsController.cs`, `src/UTTTGO.Api/Program.cs` | Reviews publica el contrato; Admin expone PATCH sin colecciones cruzadas. **Hecho**: `AdminModerationReportEndpointTests.cs` cubre transición y conflicto 2026-12-02. | DONE |
+| DEV-API041-03 · IMPLEMENTACION auditoría y guardas | API-041, ADMR-03/05; `src/UTTTGO.Api/Modules/Reviews/Application/ModerateReviewService.cs`, `src/UTTTGO.Api/Modules/Reviews/Infrastructure/MongoReviewModerationAudit.cs` | Rol Admin local, rate limit distribuido, CAS y auditoría actor/UTC. **Hecho**: `AdminModerationReportSecurityTests.cs` y unitarias verdes 2026-12-02. | DONE |
+| DEV-API041-04 · QA_TECNICA escenarios y fallos | API-041, ADMR-01..05; `tests/UtttGo.UnitTests/AdminModerationAndReportTests.cs`, `tests/UtttGo.IntegrationTests/AdminModerationReportEndpointTests.cs`, `tests/UtttGo.SecurityTests/AdminModerationReportSecurityTests.cs` | Unitarias, integración y seguridad cubren Admin-only, CAS, validación, rate limit y dependencia caída. **Hecho**: suites Release 437/324/198 y OpenAPI 2026-12-02. | DONE |
 
 ## Guía de ejecución con OpenCode
 
@@ -27,7 +27,7 @@ Leer [constitución](../../../docs/constitution.md), [spec](spec.md), [plan](pla
 
 | ID | Tipo | Estado | Cambio técnico | Autorización | Dependencias | Evidencia de cierre |
 |---|---|---|---|---|---|---|
-| DEV-API041-01 | DOCUMENTAL | BLOCKED | NO | Pendiente: fuente de estados de moderación (fase-10) | - | PENDIENTE |
-| DEV-API041-02 | IMPLEMENTACION | BLOCKED | SI | Pendiente: acta de contrato y módulo Reviews | DEV-API041-01 | PENDIENTE |
-| DEV-API041-03 | IMPLEMENTACION | BLOCKED | SI | Pendiente: auditoría real y tasa de mutación | DEV-API041-02 | PENDIENTE |
-| DEV-API041-04 | QA_TECNICA | BLOCKED | SI | Pendiente: entorno aislado y estados ratificados | DEV-API041-02/03 | PENDIENTE |
+| DEV-API041-01 | DOCUMENTAL | DONE | NO | Estados, DTO, CAS, auditoría y códigos ratificados | - | 2026-12-02 [spec](spec.md) resultado validado |
+| DEV-API041-02 | IMPLEMENTACION | DONE | SI | Contrato Reviews y endpoint Admin implementados | DEV-API041-01 | 2026-12-02 [pruebas](../../../tests/UtttGo.IntegrationTests/AdminModerationReportEndpointTests.cs) resultado verde |
+| DEV-API041-03 | IMPLEMENTACION | DONE | SI | Auditoría actor/UTC y rate limit fail-closed | DEV-API041-02 | 2026-12-02 [seguridad](../../../tests/UtttGo.SecurityTests/AdminModerationReportSecurityTests.cs) resultado verde |
+| DEV-API041-04 | QA_TECNICA | DONE | SI | Escenarios funcionales, seguridad y OpenAPI | DEV-API041-02/03 | 2026-12-02 [evidencia](../../../docs/evaluation/test-results.md) resultado verde |

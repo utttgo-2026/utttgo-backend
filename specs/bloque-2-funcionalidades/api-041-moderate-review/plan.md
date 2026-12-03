@@ -1,6 +1,6 @@
 # API-041 — Moderar reseña · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,7 +8,7 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Arquitectura existente
 
-No existe módulo `Reviews` en `src/UTTTGO.Api/Modules/` (solo Admin, Identity, Sellers). Las fichas [API-030](../api-030-create-review/spec.md) y [API-031](../api-031-list-seller-reviews/spec.md) son borrador sin código y la moderación de texto no está aprobada. `Admin` ya conoce la autorización de lectura (API-039); la mutación exigirá un contrato nuevo de Reviews y, si aplica, extender la auditoría existente.
+Reviews ya posee repositorio y contratos; la moderación administrativa publica un contrato propio del módulo y Admin solo lo consume.
 
 ## Componentes involucrados
 
@@ -60,4 +60,4 @@ JWT/blacklist y rate limit distribuido fail-closed, autorización por recurso, a
 
 ## Criterios de cierre técnico
 
-ADMR-01..05 con pruebas verdes de transición, rechazos, guardas y fallos; build Release, `dotnet format` y suites pertinentes en verde con evidencia fechada; fuente de estados aprobada por separado.
+ADMR-01..05 con pruebas verdes de transición, rechazos, guardas y fallos; build Release, `dotnet format` y suites pertinentes en verde con evidencia fechada.
