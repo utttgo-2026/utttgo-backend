@@ -21,7 +21,7 @@ using Xunit;
 namespace UtttGo.IntegrationTests.EndToEnd;
 
 [Trait("Category", "E2E")]
-public sealed class MediaCatalogJourneyTests : IAsyncLifetime
+public sealed class MediaUploadCompleteIntegrationTests : IAsyncLifetime
 {
     private const string Bucket = "utttgo-media-local-test";
     private const string ImageType = "image/jpeg";

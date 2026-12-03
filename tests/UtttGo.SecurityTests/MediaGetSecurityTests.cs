@@ -16,7 +16,7 @@ using Xunit;
 
 namespace UtttGo.SecurityTests;
 
-public sealed class MediaSecurityTests : IAsyncLifetime
+public sealed class MediaGetSecurityTests : IAsyncLifetime
 {
     private const string Id = "507f1f77bcf86cd799439011";
     private readonly RedisContainer redis = new RedisBuilder("redis:7-alpine").Build();

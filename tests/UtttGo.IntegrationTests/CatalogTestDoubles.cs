@@ -125,6 +125,17 @@ internal sealed class CatalogCategoryRepository : ICategoryRepository
             .OrderBy(category => category.SortOrder).ToList();
         return Task.FromResult(new CategoryPage(categories, categories.Count));
     }
+
+    public Task<CategoryWriteResult> CreateAsync(string name, string normalizedName, int sortOrder, CancellationToken cancellationToken)
+        => Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Created,
+            new CategoryRecord(Guid.NewGuid().ToString("N"), name, true, sortOrder, DateTime.UtcNow, DateTime.UtcNow)));
+
+    public Task<CategoryWriteResult> UpdateAsync(string categoryId, string? name, string? normalizedName,
+        int? sortOrder, bool? isActive, CancellationToken cancellationToken)
+        => Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Missing));
+
+    public Task<CategoryDeleteResult> DeleteIfUnusedAsync(string categoryId, CancellationToken cancellationToken)
+        => Task.FromResult(new CategoryDeleteResult(CategoryDeleteOutcome.Missing));
 }
 
 internal sealed class CatalogRateLimitGate : ICatalogRateLimitGate

@@ -118,6 +118,7 @@ internal sealed class CatalogProductRepository : IProductRepository
 internal sealed class CatalogCategoryRepository : ICategoryRepository
 {
     public Dictionary<string, CategoryRecord> Categories { get; } = new(StringComparer.Ordinal);
+    public bool HasProducts { get; set; }
     public bool Fail { get; set; }
 
     public Task<CategoryRecord?> FindByIdAsync(string categoryId, CancellationToken cancellationToken)
@@ -143,6 +144,43 @@ internal sealed class CatalogCategoryRepository : ICategoryRepository
         var categories = Categories.Values.Where(category => category.IsActive)
             .OrderBy(category => category.SortOrder).ToList();
         return Task.FromResult(new CategoryPage(categories, categories.Count));
+    }
+
+    public Task<CategoryWriteResult> CreateAsync(string name, string normalizedName, int sortOrder, CancellationToken cancellationToken)
+    {
+        if (Categories.Values.Any(x => TextNormalizer.Normalize(x.Name) == normalizedName))
+            return Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Duplicate));
+        var id = Guid.NewGuid().ToString("N");
+        var now = DateTime.UtcNow;
+        var category = new CategoryRecord(id, name, true, sortOrder, now, now);
+        Categories[id] = category;
+        return Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Created, category));
+    }
+
+    public Task<CategoryWriteResult> UpdateAsync(string categoryId, string? name, string? normalizedName,
+        int? sortOrder, bool? isActive, CancellationToken cancellationToken)
+    {
+        if (!Categories.TryGetValue(categoryId, out var category))
+            return Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Missing));
+        if (normalizedName is not null && Categories.Values.Any(x => x.CategoryId != categoryId &&
+            TextNormalizer.Normalize(x.Name) == normalizedName))
+            return Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Duplicate));
+        var updated = category with
+        {
+            Name = name ?? category.Name,
+            SortOrder = sortOrder ?? category.SortOrder,
+            IsActive = isActive ?? category.IsActive,
+            UpdatedAt = DateTime.UtcNow
+        };
+        Categories[categoryId] = updated;
+        return Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Updated, updated));
+    }
+
+    public Task<CategoryDeleteResult> DeleteIfUnusedAsync(string categoryId, CancellationToken cancellationToken)
+    {
+        if (HasProducts) return Task.FromResult(new CategoryDeleteResult(CategoryDeleteOutcome.HasProducts));
+        if (!Categories.Remove(categoryId)) return Task.FromResult(new CategoryDeleteResult(CategoryDeleteOutcome.Missing));
+        return Task.FromResult(new CategoryDeleteResult(CategoryDeleteOutcome.Deleted));
     }
 }
 

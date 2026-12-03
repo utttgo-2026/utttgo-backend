@@ -48,6 +48,10 @@ internal sealed class ReviewsRepositoryDouble : IReviewRepository
 
     public Task<ReviewRatings> GetRatingsForProductAsync(string productId, CancellationToken cancellationToken) =>
         Task.FromResult(Ratings(Reviews.Where(item => item.ProductId == productId)));
+    public Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion, string status,
+        string actorId, DateTime moderatedAt, CancellationToken cancellationToken) => Task.FromResult(new ReviewModerationWriteResult(ReviewModerationWriteOutcome.NotFound));
+    public Task<WeeklyReviewMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,
+        CancellationToken cancellationToken) => Task.FromResult(new WeeklyReviewMetrics(0));
 
     private static ReviewRatings Ratings(IEnumerable<ReviewRecord> reviews)
     {

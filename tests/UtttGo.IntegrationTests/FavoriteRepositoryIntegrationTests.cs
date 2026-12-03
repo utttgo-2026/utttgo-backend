@@ -28,7 +28,11 @@ public sealed class FavoriteRepositoryIntegrationTests : IAsyncLifetime
             Uri = connectionString,
             Database = "favorites_integration"
         }));
-        var indexes = new FavoriteMongoIndexes(store, NullLogger<FavoriteMongoIndexes>.Instance);
+        var indexes = new FavoriteMongoIndexes(store, Options.Create(new MongoOptions
+        {
+            Uri = connectionString,
+            Database = "favorites_integration"
+        }), NullLogger<FavoriteMongoIndexes>.Instance);
         await indexes.StartAsync(CancellationToken.None);
         repository = new MongoFavoriteRepository(store);
     }
