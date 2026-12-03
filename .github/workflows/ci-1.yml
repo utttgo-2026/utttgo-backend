@@ -309,6 +309,7 @@ jobs:
           zap_image=ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
           docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
             zap-baseline.py -t http://127.0.0.1:8080/openapi/v1.json -c /zap/rules/rules.tsv \
+            -z "-config spider.maxDepth=0" \
             -J zap-baseline.json -r zap-baseline.html -w zap-baseline.md
           docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
             zap-api-scan.py -t http://127.0.0.1:8080/openapi/v1.json -f openapi -c /zap/rules/rules.tsv \
@@ -377,7 +378,7 @@ jobs:
           set +e
           schemathesis run http://127.0.0.1:8080/openapi/v1.json \
             --checks not_a_server_error,status_code_conformance,content_type_conformance,response_schema_conformance \
-            --report junit --report-dir ci-evidence/schemathesis-report \
+            --report junit --report-junit-path ci-evidence/schemathesis-junit.xml \
             --experimental=openapi-3.1 --hypothesis-max-examples=50 --workers 1 2>&1 | tee ci-evidence/schemathesis.log
           status=${PIPESTATUS[0]}
           set -e
