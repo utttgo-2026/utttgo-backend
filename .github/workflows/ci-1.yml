@@ -371,17 +371,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ci-evidence
-          python3 -m pip install --disable-pip-version-check --no-cache-dir 'schemathesis>=3.31,<4'
+          python3 -m pip install --disable-pip-version-check --no-cache-dir 'schemathesis==3.39.16'
           set +e
           schemathesis run http://127.0.0.1:8080/openapi/v1.json \
-            --checks all --max-examples 50 --workers 1 2>&1 | tee ci-evidence/schemathesis.log
+            --checks all --hypothesis-max-examples=50 --workers 1 2>&1 | tee ci-evidence/schemathesis.log
           status=${PIPESTATUS[0]}
           set -e
           if grep -Eq '\\b5[0-9]{2}\\b' ci-evidence/schemathesis.log; then
             echo 'Schemathesis reported an HTTP 5xx response.' >&2
             status=1
           fi
-          printf '{"tool":"schemathesis","max_examples":50,"exit_code":%s,"server_errors":%s}\n' \
+          printf '{"tool":"schemathesis","hypothesis_max_examples":50,"exit_code":%s,"server_errors":%s}\n' \
             "$status" "$(grep -Eoc '\\b5[0-9]{2}\\b' ci-evidence/schemathesis.log || true)" \
             > ci-evidence/fuzz-summary.json
           exit "$status"

@@ -9,3 +9,4 @@
 # al ejecutarse en la instancia. Con eol=lf, el blob y cualquier checkout
 # quedan en LF sin importar la configuracion local.
 *.sh text eol=lf
+.zap/rules.tsv text eol=lf
