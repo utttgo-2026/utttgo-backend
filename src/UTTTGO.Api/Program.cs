@@ -158,8 +158,12 @@ builder.Services.AddSingleton(new HttpClient(new HttpClientHandler { AllowAutoRe
 });
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
-    options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(
-        ApiError.Create(context.HttpContext, 400, "INVALID_REQUEST", "Solicitud inválida."));
+    options.InvalidModelStateResponseFactory = context => new JsonResult(
+        ApiError.Create(context.HttpContext, 400, "INVALID_REQUEST", "Solicitud inválida."))
+    {
+        StatusCode = StatusCodes.Status400BadRequest,
+        ContentType = "application/json"
+    };
 });
 builder.Services.AddScoped<IValidator<RegisterRequest>, RegisterRequestValidator>();
 builder.Services.AddScoped<IRegistrationService, RegistrationService>();

@@ -9,3 +9,4 @@
 90003	OUTOFSCOPE	.*/openapi(?:/v1\.json)?$
 10017	OUTOFSCOPE	.*/openapi(?:/v1\.json)?$
 90004	OUTOFSCOPE	.*/openapi(?:/v1\.json)?$
+10109	OUTOFSCOPE	.*/openapi$
