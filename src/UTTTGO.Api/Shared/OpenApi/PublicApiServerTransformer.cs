@@ -50,8 +50,71 @@ public sealed class PublicApiServerTransformer(IConfiguration configuration) : I
         }
 
         MarkAccountDeletionHeadersRequired(document);
+        AddMissingFuzzErrorResponses(document);
         return Task.CompletedTask;
     }
+
+    private static void AddMissingFuzzErrorResponses(OpenApiDocument document)
+    {
+        var missingResponses = new Dictionary<(string Path, HttpMethod Method), string[]>
+        {
+            [("/api/v1/orders/{orderId}", HttpMethod.Get)] = ["405"],
+            [("/api/v1/orders/{orderId}/status", HttpMethod.Patch)] = ["405"],
+            [("/api/v1/notifications/{notificationId}/read", HttpMethod.Patch)] = ["400"],
+            [("/api/v1/notifications/device-tokens/{deviceTokenId}", HttpMethod.Delete)] = ["400"],
+            [("/api/v1/users/me", HttpMethod.Get)] = ["401"],
+            [("/api/v1/users/me", HttpMethod.Patch)] = ["401"],
+            [("/api/v1/auth/register", HttpMethod.Post)] = ["400"],
+            [("/api/v1/auth/login", HttpMethod.Post)] = ["400"],
+            [("/api/v1/auth/me", HttpMethod.Get)] = ["401"],
+            [("/api/v1/favorites/{productId}", HttpMethod.Put)] = ["400"],
+            [("/api/v1/admin/categories", HttpMethod.Post)] = ["400"],
+            [("/api/v1/admin/categories/{categoryId}", HttpMethod.Patch)] = ["400"],
+            [("/api/v1/admin/categories/{categoryId}", HttpMethod.Delete)] = ["401"]
+        };
+
+        foreach (var ((path, method), statuses) in missingResponses)
+        {
+            if (!document.Paths.TryGetValue(path, out var pathItem) ||
+                pathItem is not OpenApiPathItem openApiPath ||
+                openApiPath.Operations is not { } operations ||
+                !operations.TryGetValue(method, out var operation) || operation is null)
+                continue;
+
+            operation.Responses ??= new OpenApiResponses();
+            foreach (var status in statuses)
+                if (!operation.Responses.ContainsKey(status))
+                    operation.Responses[status] = ErrorResponse(status);
+        }
+    }
+
+    private static OpenApiResponse ErrorResponse(string status) => new()
+    {
+        Description = status switch
+        {
+            "400" => "Solicitud inválida.",
+            "401" => "Sesión no autorizada.",
+            "405" => "Método no permitido.",
+            _ => "Solicitud no procesable."
+        },
+        Content = new Dictionary<string, OpenApiMediaType>
+        {
+            ["application/json"] = new OpenApiMediaType
+            {
+                Schema = new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                    {
+                        ["correlationId"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                        ["status"] = new OpenApiSchema { Type = JsonSchemaType.Integer },
+                        ["code"] = new OpenApiSchema { Type = JsonSchemaType.String },
+                        ["message"] = new OpenApiSchema { Type = JsonSchemaType.String }
+                    }
+                }
+            }
+        }
+    };
 
     private static void MarkAccountDeletionHeadersRequired(OpenApiDocument document)
     {

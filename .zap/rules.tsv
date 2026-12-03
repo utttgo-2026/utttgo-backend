@@ -3,3 +3,4 @@
 # shared security middleware; the framework can report it on empty responses.
 # The header remains covered by the security test suite.
 10021	IGNORE	False positive: X-Content-Type-Options is emitted by shared security middleware; empty responses can still trigger this ZAP rule.
+10049	IGNORE	OpenAPI-only baseline target is a JSON contract document, not an HTML page; missing robots and sitemap resources are not API findings.
