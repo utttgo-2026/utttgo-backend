@@ -386,7 +386,7 @@ app.MapGet("/openapi", () => Results.Content(OpenApiUiPage.Html, "text/html; cha
 app.UseStatusCodePages(async statusContext =>
 {
     var response = statusContext.HttpContext.Response;
-    if (response.HasStarted || response.ContentLength is not null || response.StatusCode is < 400 or >= 600)
+    if (response.HasStarted || response.ContentLength is > 0 || response.StatusCode is < 400 or >= 600)
         return;
 
     var (code, message) = response.StatusCode switch

@@ -68,9 +68,9 @@ public sealed class PublicApiServerTransformer(IConfiguration configuration) : I
             [("/api/v1/auth/login", HttpMethod.Post)] = ["400"],
             [("/api/v1/auth/me", HttpMethod.Get)] = ["401"],
             [("/api/v1/favorites/{productId}", HttpMethod.Put)] = ["400"],
-            [("/api/v1/admin/categories", HttpMethod.Post)] = ["400"],
+            [("/api/v1/admin/categories", HttpMethod.Post)] = ["400", "401"],
             [("/api/v1/admin/categories/{categoryId}", HttpMethod.Patch)] = ["400"],
-            [("/api/v1/admin/categories/{categoryId}", HttpMethod.Delete)] = ["401"]
+            [("/api/v1/admin/categories/{categoryId}", HttpMethod.Delete)] = ["400", "401"]
         };
 
         foreach (var ((path, method), statuses) in missingResponses)
