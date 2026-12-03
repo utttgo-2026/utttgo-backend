@@ -411,6 +411,7 @@ app.Use(async (context, next) =>
             response.ContentLength = null;
             response.ContentType = "application/json";
             await response.WriteAsJsonAsync(ApiError.Create(context, response.StatusCode, code, message));
+            response.ContentLength = bufferedBody.Length;
         }
 
         bufferedBody.Position = 0;
