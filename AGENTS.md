@@ -1,7 +1,7 @@
 # AGENTS.md — Backend UTTT-GO
 > Manual operativo de agentes y desarrolladores del backend.
-> Versión 2.6 · 2026-11-11
-> Alineado con `docs/constitution.md` v2.6 (DEC-018..021). Si hay conflicto, gana `docs/constitution.md`.
+> Versión 2.8 · 2026-12-02
+> Alineado con `docs/constitution.md` v2.8 (DEC-018..023). Si hay conflicto, gana `docs/constitution.md`.
 > Flujo SDD obligatorio: `docs/constitution.md` → `spec.md` → `plan.md` → `task.md` → implementación.
 > Referencias metodológicas y técnicas del profesor para **todo el backend**: `docs/referencias-profesor-backend.md`; son subordinadas a la constitución y no modifican contratos aprobados.
 
@@ -317,7 +317,7 @@ Flujo obligatorio:
   - Sin secretos: las credenciales del propio dueño llegan por variables de entorno, nunca por código.
 - MongoDB Atlas se aprovisiona por su mecanismo documentado; connection strings solo por variables de entorno de la instancia.
 - FCM service account en variables de entorno de la instancia.
-- CD-1 desplega por **AWS Systems Manager** (`aws ssm send-command`, documento `utttgo-dev-deploy`); el SCP de la organización deniega OIDC, así que CI se autentica con un **usuario IAM de privilegio mínimo** cuya clave vive en los secretos del repositorio (DEC-020). El `apply` de Terraform sigue siendo manual local del propietario, con su aprobación.
+- CD-1 despliega por **AWS Systems Manager** (`aws ssm send-command`, documento `utttgo-dev-deploy`) y usa OIDC de GitHub Actions con un rol IAM restringido por repositorio, rama y environment (DEC-023). El usuario IAM con claves queda como fallback hasta validar OIDC en producción; el `apply` de Terraform sigue siendo manual local del propietario, con su aprobación.
 - Prohibido crear o modificar recursos a mano en staging/producción (cambios solo por Terraform).
 - Promoción entre entornos por pipeline, no manual.
 - Redis: timeouts cortos, retry exponencial y comportamiento de degradación de § 6.1.

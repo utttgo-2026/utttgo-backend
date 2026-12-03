@@ -275,14 +275,13 @@ Notas operativas:
 
 > El contenido del script remoto va **incrustado en el documento SSM** por Terraform (`file(".../deploy.sh")`): tras cambiar `infra/ssm/deploy.sh` hay que ejecutar `terraform apply` (local, con credenciales del propietario) para que CD-1 use la versión nueva. CD-1 **verifica esa sincronía** antes de desplegar (paso «Verificar sincronia del documento SSM»: si el documento difiere del repo, el run falla con la instrucción de aplicar Terraform) y después hace un smoke público de `https://3.129.142.54.nip.io/health`.
 
-Secretos que hay que configurar en **Settings → Secrets and variables → Actions**:
+Variable que hay que configurar en el environment `production` de GitHub Actions:
 
-| Secreto | Valor |
+| Variable | Valor |
 |---|---|
-| `AWS_ACCESS_KEY_ID` | `AccessKeyId` del usuario IAM `utttgo-dev-github-actions-deploy` |
-| `AWS_SECRET_ACCESS_KEY` | `SecretAccessKey` del mismo usuario |
+| `AWS_DEPLOY_ROLE_ARN` | ARN de `github_actions_oidc_role_arn` |
 
-La clave se crea a mano (`aws iam create-access-key --user-name utttgo-dev-github-actions-deploy`; ver `infra/terraform/README.md`) y **nunca** pasa por Terraform, el estado ni el repositorio. El usuario solo puede enviar comandos SSM y leer los logs del grupo de la API. El SCP de la organización deniega `iam:CreateOpenIDConnectProvider`, por lo que **OIDC no es posible** en esta cuenta: se usa este usuario IAM de privilegio mínimo en su lugar.
+CD-1 asume el rol mediante OIDC y no requiere claves persistentes. El usuario IAM `utttgo-dev-github-actions-deploy` se conserva como fallback hasta validar OIDC en producción; después deben revocarse sus claves y eliminarse el usuario mediante Terraform.
 
 El repositorio es **público**, así que el `fetch` del despliegue no transporta credenciales. Si en el futuro pasa a privado, el documento acepta el token del job (`GITHUBTOKEN`, como cabecera extra de git, sin escribirlo en disco) o una deploy key de solo lectura instalada en la instancia.
 

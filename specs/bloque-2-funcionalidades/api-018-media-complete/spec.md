@@ -1,7 +1,7 @@
 # API-018 — Completar subida y moderar imagen · spec
 
 Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado operativo: IMPLEMENTED_LOCAL_CANDIDATE
 
 ## Identificación y autoridad
 
@@ -9,7 +9,7 @@ API-018 `POST /api/v1/media/{assetId}/complete`, módulo `Media`, según [trazab
 
 ## Estado de aprobación
 
-BR-007 y constitución § 7 obligan moderación Amazon Rekognition **antes** de publicación, `Approved` solo si seguro y `Rejected` con borrado S3 si inseguro. Fase 05 no tiene spec aprobada; umbral, reintentos y fallos parciales requieren contrato propio. Sprint 2 de Catalog publica sin imágenes (DEC-019).
+BR-007 y constitución § 7 obligan moderación Amazon Rekognition **antes** de publicación, `Approved` solo si seguro y `Rejected` con borrado S3 si inseguro. La ficha fase 05 tiene aprobación funcional comunicada; umbral productivo, IAM, reintentos y fallos parciales siguen separados como gates. Sprint 2 de Catalog ya consume Media por contrato.
 
 ## Responsabilidad única
 
@@ -32,7 +32,7 @@ Confirmar la subida de un asset `PendingUpload` propio registrado por API-017, c
 
 ## Comportamiento implementado candidato
 
-No existen `Modules/Media/`, colección `mediaAssets`, adaptador Content Safety ni pruebas relacionadas. Infraestructura S3 privada no constituye moderación; Catalog Sprint 2 no tiene imágenes y no debe actuar como sustituto de Media.
+Existe `Modules/Media/`, colección `mediaAssets`, adaptador Rekognition y cobertura local. Mongo/Redis/Testcontainers, LocalStack y dobles no constituyen aceptación de AWS ni del proveedor externo.
 
 ## Funcionalidad requerida faltante
 
@@ -79,7 +79,7 @@ Servicio idempotente de confirmación, comprobación de objeto/metadata S3 contr
 
 | Fecha | Nivel | Artefacto | No acredita |
 |---|---|---|---|
-| 2026-11-13 | Inspección documental | [Constitución § 7](../../../docs/constitution.md), ausencia de `Modules/Media` y tests | Moderación real ni contrato individual aprobado. |
+| 2026-12-02 | Inspección y pruebas locales | `MediaService`, Rekognition adapter, OpenAPI y E2E local | Moderación real, IAM, privacidad S3 ni despliegue productivo. |
 
 ## DRIFT y decisiones pendientes
 

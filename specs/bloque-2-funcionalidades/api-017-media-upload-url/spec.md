@@ -1,7 +1,7 @@
 # API-017 — Solicitar URL de subida de imagen · spec
 
 Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado operativo: IMPLEMENTED_LOCAL_CANDIDATE
 
 ## Identificación y autoridad
 
@@ -9,7 +9,7 @@ API-017 `POST /api/v1/media/upload-url`, módulo `Media`, según [trazabilidad](
 
 ## Estado de aprobación
 
-BR-007 y constitución § 7 obligan al flujo presigned S3 privado; no hay ficha Media de fase 05 aprobada. DTO, MIME/longitudes exactas, semántica HTTP y asociación a recurso requieren contrato propio. DEC-019 separa Media del Sprint 2 de Catalog sin imágenes.
+BR-007 y constitución § 7 obligan al flujo presigned S3 privado. La ficha Media de fase 05 comunica aprobación funcional, pero la aprobación integral de seguridad, infraestructura y despliegue sigue pendiente. El límite vigente de la implementación candidata es `1..4_000_000` bytes. DEC-019 separa Media del Sprint 2 de Catalog.
 
 ## Responsabilidad única
 
@@ -32,7 +32,7 @@ Registrar una intención de subida y emitir una URL presignada PUT de **un objet
 
 ## Comportamiento implementado candidato
 
-No existe `src/UTTTGO.Api/Modules/Media/` ni pruebas de Media; el bucket S3/IAM/CORS están declarados en `infra/terraform/`, pero **infraestructura existente no acredita** firmas PUT, subida, registro Mongo ni moderación. Ninguna imagen publicada en Catalog Sprint 2.
+Existe `src/UTTTGO.Api/Modules/Media/` con `mediaAssets` Mongo, presigned S3 y pruebas locales. La evidencia emulada no acredita IAM, privacidad real del bucket, ni moderación externa; ningún doble autoriza producción.
 
 ## Funcionalidad requerida faltante
 
@@ -79,7 +79,7 @@ Aplicar [contratos](../../bloque-1-arquitectura/contratos-transversales/spec.md)
 
 | Fecha | Nivel | Artefacto | No acredita |
 |---|---|---|---|
-| 2026-11-13 | Inspección documental | [Constitución § 7](../../../docs/constitution.md), [trazabilidad](../../../docs/traceability.md), `Modules/Media` ausente | Endpoint ni presigned probado. |
+| 2026-12-02 | Inspección y pruebas locales | `src/UTTTGO.Api/Modules/Media/`, OpenAPI, suites y E2E LocalStack | No acredita IAM, privacidad S3 ni proveedor externo. |
 
 ## DRIFT y decisiones pendientes
 
