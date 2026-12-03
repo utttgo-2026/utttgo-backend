@@ -1,6 +1,6 @@
 # API-022 — Desactivar categoría · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 

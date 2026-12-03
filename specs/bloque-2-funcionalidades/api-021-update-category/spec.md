@@ -1,7 +1,7 @@
 # API-021 — Editar o reactivar categoría · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 
@@ -9,7 +9,7 @@ API-021 `PATCH /api/v1/admin/categories/{categoryId}`, módulo `Catalog` con aut
 
 ## Estado de aprobación
 
-RF-12 conserva edición/reactivación Admin y prohíbe borrar/modificar productos al ocultar categoría. Sprint 2 no aprobado; payload, slug, orden, transición de reactivación/HTTP pendientes de conciliación (constitución § 16). No atribuir a `DELETE` API-022 la reactivación.
+RF-12 conserva edición/reactivación Admin y prohíbe borrar/modificar productos al ocultar categoría. Se aprueba PATCH parcial sobre `name`, `sortOrder` e `isActive`; no se introduce slug ni control de versión.
 
 ## Responsabilidad única
 
@@ -43,9 +43,9 @@ PATCH parcial con control de concurrencia/normalización aprobados, reactivació
 | Elemento | Aprobado | Candidato NO aprobado | Falta decidir |
 |---|---|---|---|
 | Actor/ruta | JWT y rol local Admin; categoryId en ruta | ObjectId hex sería consistente con Mongo, no ratificado | ID, perfil faltante, permisos/HTTP. |
-| Body | Editar categoría/reactivar sin escribir productos | `name`, `order`, `isActive` son campos del modelo propuesto | Whitelist, omisión/null, slug generado/manual, rango, si `isActive` habilita reactivación y restricciones. |
-| Respuesta | Categoría propia actualizada | `200` DTO y `409` CAS candidatos | HTTP/DTO, estado previo inactivo, repetición y versionamiento. |
-| Error | Contrato único `correlationId`, Redis fail-closed | `400/401/403/404/409/429/503` candidatos | Conflicto slug, concurrencia, Redis/Mongo caídos y política cache. |
+| Body | Editar categoría/reactivar sin escribir productos | PATCH con uno o más de `name`, `sortOrder`, `isActive` | `name` 1..100; `sortOrder` entero >= 0; al menos un campo; sin `id`, roles o productos. |
+| Respuesta | Categoría propia actualizada | `200` DTO `id/name/isActive/sortOrder/createdAt/updatedAt` | Repetir el mismo estado es idempotente. |
+| Error | Contrato único `correlationId`, Redis fail-open para lectura | `400/401/403/404/409/429/503` | Nombre duplicado: `409`; ausente: `404`. |
 
 ## Seguridad y validaciones
 
@@ -56,7 +56,7 @@ Aplicar [contratos](../../bloque-1-arquitectura/contratos-transversales/spec.md)
 | ID local | Dado | Cuando | Entonces | RF/AC | Prueba/pendiente | Autorización |
 |---|---|---|---|---|---|---|
 | EDT-01 | Admin y categoría existente | PATCH atributos permitidos | Categoría cambia, productos del vendedor intactos | RF-12 | Mongo integración por crear | Función confirmada, DTO pendiente |
-| EDT-02 | Categoría inactiva | Admin solicita reactivación | Estado/visibilidad conforme transición aprobada; sin alterar productos | RF-12 | Unit/integración por crear | Reactivación por decidir |
+| EDT-02 | Categoría inactiva | Admin solicita reactivación | `isActive=true`; sin alterar productos | RF-12 | Unit/integración | Admin local |
 | EDT-03 | Buyer, token inválido o categoría ausente | PATCH | Sin escritura, error acordado | BR-009 | Seguridad por crear | HTTP pendiente |
 | EDT-04 | Dos cambios o Redis/Mongo caídos | PATCH | No se pierden actualizaciones ni se sirve estado obsoleto según protocolo | RF-12 | Integración fallo/carrera por crear | CAS/invalidez pendientes |
 
@@ -91,4 +91,4 @@ Aplicar [contratos](../../bloque-1-arquitectura/contratos-transversales/spec.md)
 
 ## Criterios de preparación para desarrollo
 
-Alcance: PATCH Admin propio de categoría, [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) hasta contrato Sprint 2 y política CAS. Aceptación: categoría editada/reactivada según acta, productos intactos y lecturas/Orders coherentes con estado actual.
+Alcance: PATCH Admin propio de categoría. Aceptación: categoría editada/reactivada, productos intactos y lecturas coherentes con estado actual.

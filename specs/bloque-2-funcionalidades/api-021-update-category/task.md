@@ -1,6 +1,6 @@
 # API-021 — Editar o reactivar categoría · task
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,16 +8,16 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Tareas ejecutables sin cambiar contrato
 
-Ninguna técnica READY: transición, payload/slug y gates Sprint 2 pendientes.
+DEV-API021-01..04 están READY con el contrato aprobado en `spec.md`; falta cerrar evidencia final de suites.
 
 ## Tareas bloqueadas hasta decisión y gates SDD
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción posterior; resultado y prueba/evidencia | Estado |
 |---|---|---|---|
-| DEV-API021-01 · DOCUMENTAL ratificar PATCH | RF-12, EDT-01/02/03/04; solo `spec.md`, `plan.md`, `task.md` tras acta | Producto/API/Catalog ratifican campos, null/omisiones, reactivación, unicidad slug, CAS/HTTP e invalidación; cotejan Excel. **Hecho**: acta Sprint 2 y `python scripts/validate-sdd-atomic.py specs/bloque-2-funcionalidades/api-021-update-category` con 0 errores. | BLOCKED |
-| DEV-API021-02 · IMPLEMENTACION PATCH Admin | RF-12, EDT-01/03; `Modules/Catalog/Controllers/AdminCategoriesController.cs`, `Contracts/UpdateCategoryRequest.cs`, `Validators/UpdateCategoryRequestValidator.cs`, `Application/UpdateCategoryService.cs`, DI `src/UTTTGO.Api/Program.cs` | Tras DEV-API021-01, modelo API-020 e interfaz Identity: validar rol local Admin/whitelist, modificar únicamente categoría. **Hecho**: `UpdateCategoryServiceTests.cs` verifica Admin/Buyer y campos omitidos, build Release verde. | BLOCKED |
-| DEV-API021-03 · IMPLEMENTACION CAS y reactivación | RF-12, EDT-02/04; `Modules/Catalog/Application/UpdateCategoryService.cs`, `Infrastructure/MongoCategoryRepository.cs`, Redis read gate Catalog, `tests/UtttGo.IntegrationTests/UpdateCategoryEndpointTests.cs` | Tras DEV-API021-01/02 y contrato API-019: reactivar solo estado permitido, CAS/índice según acta e invalidación; no editar productos. **Hecho**: Mongo local comprueba dos PATCH concurrentes, GET coherente y productos intactos con evidencia fechada. | BLOCKED |
-| DEV-API021-04 · QA_TECNICA autorización/fallos | RF-12, EDT-01/03/04; `tests/UtttGo.IntegrationTests/UpdateCategoryEndpointTests.cs`, `tests/UtttGo.SecurityTests/UpdateCategorySecurityTests.cs` | Tras DEV-API021-02/03 y permiso Mongo/Redis local: cubrir Buyer, JWT revocado, categoría inexistente, duplicado/extra roles, 429/503; sin mutación ajena. **Hecho**: evidencia fechada build/formato/tres suites Release verdes, sin producción. | BLOCKED |
+| DEV-API021-01 · DOCUMENTAL ratificar PATCH | RF-12, EDT-01/02/03/04 | Campos, omisiones, reactivación, unicidad e HTTP aprobados en `spec.md`; evidencia de validación SDD. | READY |
+| DEV-API021-02 · IMPLEMENTACION PATCH Admin | RF-12, EDT-01/03; controller, contracts, validators, service y DI | Validar rol local Admin/whitelist y modificar únicamente categoría; evidencia en código y build. | READY |
+| DEV-API021-03 · IMPLEMENTACION reactivación e invalidación | RF-12, EDT-02/04; service, repositorio, caché y DI | Reactivar estado permitido e invalidar caché; no editar productos; evidencia en código. | READY |
+| DEV-API021-04 · QA_TECNICA autorización/fallos | RF-12, EDT-01/03/04; pruebas y suites | Cubrir autorización, inexistencia, duplicados, rate limit y fallos; evidencia final pendiente. | READY |
 
 ## Guía de ejecución con OpenCode
 
@@ -27,7 +27,7 @@ Leer [constitución](../../../docs/constitution.md), [spec](spec.md), [plan](pla
 
 | ID | Tipo | Estado | Cambio técnico | Autorización | Dependencias | Evidencia de cierre |
 |---|---|---|---|---|---|---|
-| DEV-API021-01 | DOCUMENTAL | BLOCKED | NO | Pendiente: Sprint 2, contrato reactivación/slug/HTTP | - | PENDIENTE |
-| DEV-API021-02 | IMPLEMENTACION | BLOCKED | SI | Pendiente: DEV-API021-01 y modelo API-020 | DEV-API021-01 | PENDIENTE |
-| DEV-API021-03 | IMPLEMENTACION | BLOCKED | SI | Pendiente: CAS/transición aprobados e invalidación API-019 | DEV-API021-01, DEV-API021-02 | PENDIENTE |
-| DEV-API021-04 | QA_TECNICA | BLOCKED | SI | Pendiente: permiso Mongo/Redis local y aprobación Sprint 2 | DEV-API021-02, DEV-API021-03 | PENDIENTE |
+| DEV-API021-01 | DOCUMENTAL | READY | NO | Aprobada: [spec](spec.md) | - | Validación SDD |
+| DEV-API021-02 | IMPLEMENTACION | READY | SI | Aprobada: [spec](spec.md) | DEV-API021-01 | Código y build |
+| DEV-API021-03 | IMPLEMENTACION | READY | SI | Aprobada: [spec](spec.md) | DEV-API021-01, DEV-API021-02 | Código y build |
+| DEV-API021-04 | QA_TECNICA | READY | SI | Aprobada: [spec](spec.md) | DEV-API021-02, DEV-API021-03 | Suites pendientes |

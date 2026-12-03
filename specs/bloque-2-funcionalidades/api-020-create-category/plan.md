@@ -1,6 +1,6 @@
 # API-020 — Crear categoría · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,7 +8,7 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Arquitectura existente
 
-No existe módulo Catalog ni tests categoría. Reutilizar gate JWT/Redis/lector de perfil local Identity, contrato de errores y `Program.cs` para DI; API-019 compartirá modelo/repo, API-021 actualizará por ese repo.
+Catalog ya dispone de modelo, repositorio, API-019 y caché. Reutilizar gate JWT/Redis/lector de perfil local Identity, contrato de errores y `Program.cs` para DI; API-019 comparte modelo/repo con API-021/022.
 
 ## Componentes involucrados
 
@@ -36,13 +36,13 @@ Validar JWT/blacklist, rol local Admin y rate limit → validar body/name/slug/o
 
 ## Orden de implementación
 
-DEV-API020-01 ratifica contrato común categorías; DEV-API020-02 crea POST/validación/guard; DEV-API020-03 crea repositorio/índices; DEV-API020-04 prueba duplicados/rol/Redis. API-019 consume reader, no duplicar colección.
+DEV-API020-01 ratifica contrato común categorías; DEV-API020-02 crea POST/validación/guard; DEV-API020-03 crea repositorio/índices; DEV-API020-04 prueba duplicados/rol/Redis. API-019 consume el mismo repositorio, no duplica colección.
 
 ## Dependencias y bloqueos
 
 | Gate | Tarea | Evidencia |
 |---|---|---|
-| Sprint 2, categorías API-019..022 | DEV-API020-01/02/03/04 | Acta DTO/slug/orden/HTTP/índices/auditoría. |
+| Sprint 2, categorías API-019..022 | DEV-API020-01/02/03/04 | Contrato aprobado en `spec.md`: nombre normalizado, unicidad, orden, HTTP, índice y caché. |
 | Identity y API-019 | DEV-API020-02/04 | Interfaz perfil local Admin y contrato invalidación lectura. |
 
 ## Estrategia de pruebas
