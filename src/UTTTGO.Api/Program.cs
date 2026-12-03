@@ -388,6 +388,20 @@ app.MapOpenApi();
 app.MapGet("/openapi", () => Results.Content(OpenApiUiPage.Html, "text/html; charset=utf-8"))
     .ExcludeFromDescription();
 
+app.UseStatusCodePages(async statusCodeContext =>
+{
+    var response = statusCodeContext.HttpContext.Response;
+    if (response.StatusCode is >= 400 and < 600 && !response.HasStarted)
+    {
+        response.ContentType = "application/json";
+        var payload = JsonSerializer.SerializeToUtf8Bytes(
+            ApiError.Create(statusCodeContext.HttpContext, response.StatusCode, "REQUEST_FAILED",
+                "No se pudo procesar la solicitud."), JsonSerializerOptions.Web);
+        response.ContentLength = payload.Length;
+        await response.Body.WriteAsync(payload, statusCodeContext.HttpContext.RequestAborted);
+    }
+});
+
 app.Use(async (context, next) =>
 {
     var response = context.Response;
@@ -410,7 +424,8 @@ app.Use(async (context, next) =>
             };
 
             response.ContentType = "application/json";
-            var payload = JsonSerializer.SerializeToUtf8Bytes(ApiError.Create(context, response.StatusCode, code, message));
+            var payload = JsonSerializer.SerializeToUtf8Bytes(
+                ApiError.Create(context, response.StatusCode, code, message), JsonSerializerOptions.Web);
             response.ContentLength = payload.Length;
             await response.Body.WriteAsync(payload, context.RequestAborted);
         }
