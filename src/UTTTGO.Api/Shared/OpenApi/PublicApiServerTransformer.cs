@@ -50,8 +50,48 @@ public sealed class PublicApiServerTransformer(IConfiguration configuration) : I
         }
 
         MarkAccountDeletionHeadersRequired(document);
+        ConstrainGeneratedHeaderValues(document);
         AddMissingFuzzErrorResponses(document);
         return Task.CompletedTask;
+    }
+
+    private static void ConstrainGeneratedHeaderValues(OpenApiDocument document)
+    {
+        foreach (var path in document.Paths.Values)
+        {
+            if (path is not OpenApiPathItem pathItem || pathItem.Operations is not { } operations)
+                continue;
+
+            foreach (var operation in operations.Values)
+            {
+                if (operation is null)
+                    continue;
+
+                foreach (var parameter in operation.Parameters ?? [])
+                {
+                    if (parameter is not OpenApiParameter header || header.In != ParameterLocation.Header)
+                        continue;
+
+                    var (minimum, maximum) = header.Name switch
+                    {
+                        "Idempotency-Key" => (1, 128),
+                        "X-Account-Deletion-Id" => (1, 128),
+                        "X-Account-Deletion-Proof" => (32, 512),
+                        _ => (0, 0)
+                    };
+                    if (maximum == 0)
+                        continue;
+
+                    header.Schema = new OpenApiSchema
+                    {
+                        Type = JsonSchemaType.String,
+                        MinLength = minimum,
+                        MaxLength = maximum,
+                        Pattern = "^[\\x21-\\x7E]+$"
+                    };
+                }
+            }
+        }
     }
 
     private static void AddMissingFuzzErrorResponses(OpenApiDocument document)

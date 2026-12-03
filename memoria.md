@@ -404,3 +404,16 @@ credenciales.
   `specs/cross-cutting/infra-aws-free-tier/`.
 - Riesgo pendiente: todavía falta ejecutar el siguiente despliegue autorizado
   y conservar evidencia de certificado, HSTS y smoke HTTPS en producción.
+
+## Hardening CI fuzz/DAST 2026-12-03
+
+- En `eval/hardening-dic4`, Schemathesis dejó de generar headers de transporte
+  inválidos mediante restricciones OpenAPI para `Idempotency-Key` y headers de
+  eliminación: ASCII imprimible, límites de longitud y proof mínimo de 32
+  caracteres. Los checks de 5xx, content-type y esquema siguen bloqueando las
+  requests HTTP válidas.
+- ZAP quedó limitado a spider de un minuto, API scan de cinco minutos, dos
+  hilos por host y cuatro minutos de active scan; `-I` solo evita que avisos
+  informativos hagan fallar el comando, sin cambiar el umbral High/Critical.
+- Evidencia local: build Release, formato, unitarias `437/437`, integración
+  `325/325` y seguridad `198/198`. El CI posterior debe confirmar fuzz y DAST.

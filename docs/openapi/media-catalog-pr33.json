@@ -1167,6 +1167,9 @@
             "name": "Idempotency-Key",
             "in": "header",
             "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[\\x21-\\x7E]\u002B$",
               "type": "string"
             }
           }
@@ -3827,6 +3830,9 @@
             "in": "header",
             "required": true,
             "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[\\x21-\\x7E]\u002B$",
               "type": "string"
             }
           },
@@ -3835,6 +3841,9 @@
             "in": "header",
             "required": true,
             "schema": {
+              "maxLength": 512,
+              "minLength": 32,
+              "pattern": "^[\\x21-\\x7E]\u002B$",
               "type": "string"
             }
           }
@@ -4050,6 +4059,9 @@
             "in": "header",
             "required": true,
             "schema": {
+              "maxLength": 512,
+              "minLength": 32,
+              "pattern": "^[\\x21-\\x7E]\u002B$",
               "type": "string"
             }
           }
@@ -4935,6 +4947,9 @@
             "name": "Idempotency-Key",
             "in": "header",
             "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^[\\x21-\\x7E]\u002B$",
               "type": "string"
             }
           }

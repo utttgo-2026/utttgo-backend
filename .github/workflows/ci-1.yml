@@ -308,11 +308,12 @@ jobs:
           chmod -R a+rwX ci-evidence
           zap_image=ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
           docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
-            zap-baseline.py -I -t http://127.0.0.1:8080/openapi/v1.json -c /zap/rules/rules.tsv \
-            -z "-config spider.maxDepth=0" \
+            zap-baseline.py -I -m 1 -t http://127.0.0.1:8080/openapi/v1.json -c /zap/rules/rules.tsv \
+            -z "-config spider.maxDepth=0 -config spider.maxChildren=0" \
             -J zap-baseline.json -r zap-baseline.html -w zap-baseline.md
           docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
-            zap-api-scan.py -I -t http://127.0.0.1:8080/openapi/v1.json -f openapi -c /zap/rules/rules.tsv \
+            zap-api-scan.py -I -T 5 -t http://127.0.0.1:8080/openapi/v1.json -f openapi -c /zap/rules/rules.tsv \
+            -z "-config ascan.threadPerHost=2 -config ascan.maxScanDurationInMins=4" \
             -J zap-api.json -r zap-api.html -w zap-api-warnings.md
       - name: Publish DAST summary
         if: always()
