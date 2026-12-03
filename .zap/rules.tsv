@@ -1,0 +1,5 @@
+# ZAP rule configuration for CI.
+# 10021 is ignored because the API emits X-Content-Type-Options: nosniff in
+# shared security middleware; the framework can report it on empty responses.
+# The header remains covered by the security test suite.
+10021	IGNORE

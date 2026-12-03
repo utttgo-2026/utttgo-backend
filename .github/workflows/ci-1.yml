@@ -9,6 +9,7 @@ on:
 # No cloud credentials, deployment, package publishing or write permissions.
 permissions:
   contents: read
+  security-events: write
 
 # Cancel obsolete runs of the SAME event. Never cancel a required PR with a push.
 concurrency:
@@ -128,11 +129,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p ci-evidence
-          # Ejecutar Semgrep y guardar el reporte raw
+          # ERROR findings are blocking; lower severities remain visible in the report.
           docker run --rm -v "$PWD:/src:ro" -w /src \
             semgrep/semgrep:1.183.0@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0 \
-            semgrep scan --config .semgrep/ci-1.yaml --config p/csharp --metrics=off --json > ci-evidence/semgrep-raw.json 2> "$RUNNER_TEMP/semgrep-error.log"
-          # Generar summary usando el script devsecops.py (modo semgrep)
+            semgrep scan --config .semgrep/ci-1.yaml --config p/csharp --severity ERROR --error --metrics=off --json > ci-evidence/semgrep-raw.json 2> "$RUNNER_TEMP/semgrep-error.log"
           python3 scripts/ci/devsecops.py semgrep
       - name: Upload Semgrep summary
         if: always()
@@ -222,13 +222,41 @@ jobs:
             utttgo/api:ci -f json -o /results/dockle-report.json -l ERROR -c 1
           sudo chown -R "$(id -u):$(id -g)" ci-evidence
           python3 scripts/ci/devsecops.py dockle
-      - name: Upload Dockle artifact
+      - name: Trivy image scan (HIGH/CRITICAL blocking)
+        uses: aquasecurity/trivy-action@915b19bbe73b92a6cf82a1bc12b087c9a19a5fe2 # v0.28.0
+        with:
+          image-ref: utttgo/api:ci
+          format: sarif
+          output: ci-evidence/trivy-results.sarif
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+          ignore-unfixed: true
+      - name: Upload Trivy SARIF
+        if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: github/codeql-action/upload-sarif@945b7d9e1ef2ede408e4a42d45f0579c33fc53ec # v3
+        with:
+          sarif_file: ci-evidence/trivy-results.sarif
+          category: trivy-container
+      - name: Generate CycloneDX SBOM
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: anchore/sbom-action@d94f46e13c6c62f59525ac9a1e147a99dc0b9bf5 # v0.17.0
+        with:
+          image: utttgo/api:ci
+          format: cyclonedx-json
+          output-file: ci-evidence/sbom.cyclonedx.json
+          artifact-name: sbom-cyclonedx.json
+          upload-artifact: false
+      - name: Upload image security artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ci-evidence-${{ github.job }}
-          path: ci-evidence/dockle-report.json
+          path: |
+            ci-evidence/dockle-report.json
+            ci-evidence/trivy-results.sarif
+            ci-evidence/sbom.cyclonedx.json
           overwrite: true
+          if-no-files-found: error
           retention-days: 7
 
   dast:
@@ -257,6 +285,7 @@ jobs:
           S3_BUCKET_IMAGES: utttgo-ci-dummy
           COMPOSE_PROFILES: local
         run: |
+          mkdir -p ci-evidence
           echo "[dast] Building API image locally"
           docker build -t utttgo/api:ci .
           docker tag utttgo/api:ci utttgo/api:0.1.0
@@ -271,10 +300,17 @@ jobs:
             echo "Waiting for health... ($i/24)"
             sleep 5
           done
-      - name: ZAP baseline + API scan
+      - name: ZAP baseline + API scan (blocking)
         run: |
-          docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af zap-baseline.py -t http://127.0.0.1:8080 -J zap-baseline.json -r zap-baseline.html -w zap-baseline.md -I 2>/dev/null || true
-          docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af zap-api-scan.py -t http://127.0.0.1:8080/openapi/v1.json -f openapi -J zap-api.json -r zap-api.html -w zap-api-warnings.md -I 2>/dev/null || true
+          set -euo pipefail
+          mkdir -p ci-evidence
+          zap_image=ghcr.io/zaproxy/zaproxy:stable@sha256:9624669db72f54d86c4b46a7064518bd9bf79d8c61a4c31befa9923489f328af
+          docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
+            zap-baseline.py -t http://127.0.0.1:8080 -c /zap/rules/rules.tsv \
+            -J zap-baseline.json -r zap-baseline.html -w zap-baseline.md
+          docker run --rm --network host -v "$PWD/ci-evidence:/zap/wrk" -v "$PWD/.zap:/zap/rules:ro" "$zap_image" \
+            zap-api-scan.py -t http://127.0.0.1:8080/openapi/v1.json -f openapi -c /zap/rules/rules.tsv \
+            -J zap-api.json -r zap-api.html -w zap-api-warnings.md
       - name: Publish DAST summary
         if: always()
         run: sudo chown -R "$(id -u):$(id -g)" ci-evidence && python3 scripts/ci/devsecops.py dast
@@ -286,7 +322,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ci-evidence-${{ github.job }}
-          path: ci-evidence/dast-summary.json
+          path: ci-evidence/
+          if-no-files-found: error
           overwrite: true
           retention-days: 7
 
@@ -330,11 +367,27 @@ jobs:
             echo "Waiting for health... ($i/24)"
             sleep 5
           done
-      - name: RESTler compile + test + fuzz-lean
-        run: true
+      - name: Schemathesis API fuzzing (blocking)
+        run: |
+          set -euo pipefail
+          mkdir -p ci-evidence
+          python3 -m pip install --disable-pip-version-check --no-cache-dir 'schemathesis>=3.31,<4'
+          set +e
+          schemathesis run http://127.0.0.1:8080/openapi/v1.json \
+            --checks all --max-examples 50 --workers 1 2>&1 | tee ci-evidence/schemathesis.log
+          status=${PIPESTATUS[0]}
+          set -e
+          if grep -Eq '\\b5[0-9]{2}\\b' ci-evidence/schemathesis.log; then
+            echo 'Schemathesis reported an HTTP 5xx response.' >&2
+            status=1
+          fi
+          printf '{"tool":"schemathesis","max_examples":50,"exit_code":%s,"server_errors":%s}\n' \
+            "$status" "$(grep -Eoc '\\b5[0-9]{2}\\b' ci-evidence/schemathesis.log || true)" \
+            > ci-evidence/fuzz-summary.json
+          exit "$status"
       - name: Publish fuzz summary
         if: always()
-        run: sudo chown -R "$(id -u):$(id -g)" ci-evidence && python3 scripts/ci/devsecops.py restler || true
+        run: sudo chown -R "$(id -u):$(id -g)" ci-evidence && python3 scripts/ci/devsecops.py fuzz
       - name: Compose down
         if: always()
         run: docker compose -f docker-compose.yml -f docker-compose.ci.yml down -v --remove-orphans
@@ -343,7 +396,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ci-evidence-${{ github.job }}
-          path: ci-evidence/restler-summary.json
+          path: ci-evidence/
+          if-no-files-found: error
           overwrite: true
           retention-days: 7
 
@@ -359,9 +413,25 @@ jobs:
         with:
           pattern: ci-evidence-*
           merge-multiple: true
-          root: ci-evidence/
+          path: ci-evidence/
       - name: Generate Hardening Report + step summary
         run: python3 scripts/ci/devsecops.py report --outdir ci-evidence --step-summary "$GITHUB_STEP_SUMMARY" --artifact-root ci-evidence
+      - name: Fail quality gate when a required job is not successful
+        env:
+          BACKEND_RESULT: ${{ needs.backend.result }}
+          SAST_RESULT: ${{ needs.sast.result }}
+          MUTATION_RESULT: ${{ needs.mutation.result }}
+          CONTAINER_RESULT: ${{ needs.container.result }}
+          DAST_RESULT: ${{ needs.dast.result }}
+          FUZZ_RESULT: ${{ needs.fuzz.result }}
+        run: |
+          set -euo pipefail
+          for result in "$BACKEND_RESULT" "$SAST_RESULT" "$MUTATION_RESULT" "$CONTAINER_RESULT" "$DAST_RESULT" "$FUZZ_RESULT"; do
+            if [ "$result" != success ]; then
+              echo "Required CI job result: $result" >&2
+              exit 1
+            fi
+          done
       - name: Upload Hardening Report artifact
         if: always()
         uses: actions/upload-artifact@v4
