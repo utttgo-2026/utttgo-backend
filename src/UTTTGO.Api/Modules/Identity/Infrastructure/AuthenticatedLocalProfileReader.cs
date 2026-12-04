@@ -16,7 +16,7 @@ public sealed class AuthenticatedLocalProfileReader(IValidatedJwtSubjectReader s
                 return new(AuthenticatedLocalProfileOutcome.Unauthorized);
 
             // Same gate as API-002/API-004: signature, issuer, audience, expiry and Redis revocation.
-            if (!await jwtGate.IsValidAndNotRevokedAsync(token, subject, cancellationToken))
+            if (await jwtGate.ValidateSessionAsync(token, subject, cancellationToken) != SessionValidationOutcome.Valid)
                 return new(AuthenticatedLocalProfileOutcome.Unauthorized);
 
             var identity = await supabase.FindBySubjectAsync(subject, cancellationToken);

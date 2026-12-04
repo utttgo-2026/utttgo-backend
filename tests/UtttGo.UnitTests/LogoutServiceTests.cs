@@ -108,7 +108,7 @@ public sealed class LogoutServiceTests
     }
 
     [Fact]
-    public async Task DeviceTokensAreRemovedBeforeJwtRevocation()
+    public async Task LogoutDoesNotRemoveDeviceTokens()
     {
         var devices = new Devices();
         var store = new Store(true, () => devices.Removed);
@@ -116,20 +116,20 @@ public sealed class LogoutServiceTests
             .LogoutAsync(Token("ordered-logout", DateTime.UtcNow.AddMinutes(5)), default);
 
         result.Outcome.Should().Be(LogoutOutcome.Success);
-        devices.UserId.Should().Be("profile-1");
-        store.SawTokensRemoved.Should().BeTrue();
+        devices.UserId.Should().BeNull();
+        store.SawTokensRemoved.Should().BeFalse();
     }
 
     [Fact]
-    public async Task DeviceTokenCleanupFailureDoesNotRevokeJwt()
+    public async Task DeviceTokenFailureCannotAffectLogout()
     {
         var store = new Store(true);
         var devices = new Devices { Failure = true };
         var result = await Service(store, devices: devices, profiles: new Profiles())
             .LogoutAsync(Token("cleanup-failure", DateTime.UtcNow.AddMinutes(5)), default);
 
-        result.Outcome.Should().Be(LogoutOutcome.Unavailable);
-        store.Calls.Should().Be(0);
+        result.Outcome.Should().Be(LogoutOutcome.Success);
+        store.Calls.Should().Be(1);
     }
 
     private static LogoutService Service(Store store, Revoker? revoker = null,

@@ -8,6 +8,7 @@ public interface ILogoutService
 public enum LogoutOutcome
 {
     Success,
+    Replaced,
     Unauthorized,
     Unavailable
 }

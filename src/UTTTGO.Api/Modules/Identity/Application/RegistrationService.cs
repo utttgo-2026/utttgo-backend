@@ -18,6 +18,7 @@ public sealed class RegistrationService(
     {
         try
         {
+            email = EmailNormalizer.Normalize(email);
             if (!await rateLimit.IsAllowedAsync(cancellationToken)) return RegistrationOutcome.RateLimited;
 
             // Check shared storage before both new and existing account branches to fail closed.

@@ -23,6 +23,13 @@ public interface IAccountSessionRevoker
 
 public interface IActiveSessionRegistry
 {
-    Task RegisterAsync(string supabaseUserId, string revocationId, long expiresAtUnix,
+    Task<SessionReplacement> ReplaceAsync(string supabaseUserId, string revocationId, long expiresAtUnix,
+        string? refreshToken, CancellationToken cancellationToken);
+    Task<RefreshSessionValidation> ValidateRefreshTokenAsync(string refreshTokenHash,
+        CancellationToken cancellationToken);
+    Task<bool> CompareAndDeleteAsync(string supabaseUserId, string revocationId,
         CancellationToken cancellationToken);
 }
+
+public sealed record SessionReplacement(string? ReplacedRevocationId);
+public enum RefreshSessionValidation { Current, Replaced, Invalid }
