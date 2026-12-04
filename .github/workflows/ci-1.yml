@@ -228,9 +228,44 @@ jobs:
           image-ref: utttgo/api:ci
           format: sarif
           output: ci-evidence/trivy-results.sarif
+          scanners: vuln,secret
           severity: CRITICAL,HIGH
           exit-code: '1'
           ignore-unfixed: true
+      - name: Trivy diagnostic summary (all HIGH/CRITICAL findings)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p ci-evidence
+          : > ci-evidence/trivy-high-critical.txt
+          : > ci-evidence/trivy-high-critical.json
+          trivy_image='aquasec/trivy:0.68.1@sha256:a93fd67162843c0f749002af9245fe9a2e5edc41445bd71d3949c803e95ef05b'
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            "$trivy_image" image \
+            --scanners vuln,secret \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed=false \
+            --exit-code 0 \
+            --format table \
+            utttgo/api:ci 2>&1 | tee ci-evidence/trivy-high-critical.txt
+          table_status=${PIPESTATUS[0]}
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/ci-evidence:/results" \
+            "$trivy_image" image \
+            --scanners vuln,secret \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed=false \
+            --exit-code 0 \
+            --format json \
+            --output /results/trivy-high-critical.json \
+            utttgo/api:ci
+          json_status=$?
+          printf 'Diagnostic table exit code: %s\nDiagnostic JSON exit code: %s\n' \
+            "$table_status" "$json_status"
       - name: Upload Trivy SARIF
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: github/codeql-action/upload-sarif@945b7d9e1ef2ede408e4a42d45f0579c33fc53ec # v3
@@ -254,6 +289,8 @@ jobs:
           path: |
             ci-evidence/dockle-report.json
             ci-evidence/trivy-results.sarif
+            ci-evidence/trivy-high-critical.txt
+            ci-evidence/trivy-high-critical.json
             ci-evidence/sbom.cyclonedx.json
           overwrite: true
           if-no-files-found: error
