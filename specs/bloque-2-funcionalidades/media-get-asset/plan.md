@@ -1,6 +1,9 @@
 # Media — Consultar asset · plan
 
-Estado de aprobación de la ficha: APROBACIÓN FUNCIONAL COMUNICADA
+Estado de aprobación de la ficha: PENDIENTE
+
+La aprobación funcional comunicada no equivale a aprobación integral de esta ficha;
+seguridad, infraestructura y despliegue siguen pendientes según [spec](spec.md).
 
 1. Validar JWT, perfil local y propiedad del asset.
 2. Leer el estado desde `mediaAssets`.

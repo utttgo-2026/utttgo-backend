@@ -1,6 +1,6 @@
 # API-040 — Cambiar estado de cuenta de usuario · task
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA explícitamente para API-040, 2026-11-25 (registro en `memoria.md`; cierre técnico pendiente).
 
 ## Autoridad y alcance
 
@@ -8,7 +8,7 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Tareas ejecutables sin cambiar contrato
 
-Ninguna tarea técnica READY. Puede realizarse únicamente la conciliación documental de DEV-API040-01, siempre que exista autorización explícita para ratificar el contrato; actualmente permanece BLOCKED por las decisiones abiertas de DTO, sesiones, login, consistencia, auditoría y rate limit.
+Ninguna tarea técnica READY por esta conciliación. La aprobación explícita del contrato está registrada en [memoria](../../../memoria.md) el 2026-11-25; DEV-API040-01 permanece BLOCKED **para acreditar cierre individual** y resolver consistencia/efectos parciales, no por ausencia de aprobación funcional. Las tareas técnicas aún necesitan evidencia individual fechada.
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción exacta; resultado esperado; prueba/comando y evidencia de finalización | Estado |
 |---|---|---|---|
@@ -41,13 +41,13 @@ Una fila por ID detallado. `Cambio técnico=SI` incluye código o tests funciona
 
 ## Decisiones abiertas
 
-1. Ratificar DTO y códigos exactos, especialmente `409 ACCOUNT_STATUS_UNCHANGED`.
+1. El DTO y los códigos quedaron ratificados en memoria (2026-11-25); la propuesta anterior `409 ACCOUNT_STATUS_UNCHANGED` fue sustituida por `200` idempotente y no es contrato vigente.
 2. Definir cómo Identity enumera y revoca todas las sesiones y mantiene TTL hasta `exp`.
 3. Elegir consistencia entre estado, Redis y auditoría sin resultado parcial observable.
 4. Definir dueño, retención e idempotencia de auditoría.
-5. Ratificar política y ventana de rate limit de la mutación.
+5. La política `30/60` consta aprobada en memoria (2026-11-25); falta evidencia individual de su operación distribuida.
 6. Confirmar contrato de login rechazado en `Suspended` y reingreso únicamente con sesión nueva.
 
 ## Evidencia
 
-No hay evidencia `Verificado`: no se ejecutaron comandos ni tests y todas las tareas permanecen bloqueadas. El cierre deberá identificar el test o curl, fecha, resultado y límite de dobles/entorno.
+No hay evidencia individual `Verificado` atribuible a estas tareas en este corte; existen pruebas y suites agregadas de otros cortes, pero no se ejecutaron comandos nuevos en esta conciliación. Todas las tareas permanecen bloqueadas para acreditar cierre técnico y consistencia; el cierre deberá identificar test o curl, fecha, resultado y límite de dobles/entorno.

@@ -14,10 +14,10 @@ Contrato ratificado: `rating` 1..5, `comment` opcional ≤1000, una reseña por 
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción posterior; resultado esperado; prueba/comando y evidencia de finalización | Estado |
 |---|---|---|---|
-| DEV-API030-01 · DOCUMENTAL ratificar reseña | API-030, REV-01..04 | Autorización explícita y contrato mínimo registrado en esta ficha. | DONE |
-| DEV-API030-02 · IMPLEMENTACION guard y DTO | API-030, REV-01/02/04 | Controller, DTO, validator, servicio y DI; comprador/Delivered y datos server-side. | DONE |
-| DEV-API030-03 · IMPLEMENTACION persistencia/duplicados | API-030, REV-01/03 | Mongo `reviews`, índice único por `orderId`, métricas y concurrencia de inserción. | DONE |
-| DEV-API030-04 · QA_TECNICA seguridad/fallos | API-030, REV-01..04 | Pruebas unitarias, integración, seguridad y OpenAPI; evidencia Release sin producción. | DONE |
+| DEV-API030-01 · DOCUMENTAL ratificar reseña | API-030, REV-01..04 | **Hecho**: autorización explícita y contrato mínimo registrados en [spec](spec.md); evidencia documental, sin cierre de pruebas externas. | DONE |
+| DEV-API030-02 · IMPLEMENTACION guard y DTO | API-030, REV-01/02/04 | **Hecho**: Controller, DTO, validator, servicio y DI; comprador/Delivered y datos server-side. Evidencia de código en `Modules/Reviews/`. | DONE |
+| DEV-API030-03 · IMPLEMENTACION persistencia/duplicados | API-030, REV-01/03 | **Hecho**: Mongo `reviews`, índice único por `orderId`, métricas y concurrencia de inserción. Evidencia de código en `Modules/Reviews/Infrastructure/`. | DONE |
+| DEV-API030-04 · QA_TECNICA seguridad/fallos | API-030, REV-01..04 | **Hecho**: pruebas unitarias, integración, seguridad y OpenAPI; evidencia de suites locales sin producción en [resultados](../../../docs/evaluation/test-results.md). | DONE |
 
 ## Guía de ejecución con OpenCode
 

@@ -1,7 +1,7 @@
 # API-037 — Historial de mensajes del pedido · spec
 
 Estado de aprobación de la ficha: APROBADA explícitamente para API-037
-Estado operativo: IMPLEMENTADA EN ESTA RAMA; pendiente verificación CI/PR
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 
@@ -96,6 +96,6 @@ La definición del índice TTL queda verificada por prueba de integración; la c
 | DEC-005 técnica | [Constitución](../../../docs/constitution.md), fase 07 pendientes 1–3 | Almacenamiento Mongo/Redis/proceso; disparador por evento o programado; ventana en UTC | DEV-API037-01..04 | Equipo Chat/Orders: diseño y acta; no contradice BR-012. |
 | DEC-003 vs chat | [Constitución](../../../docs/constitution.md) | Retención tras baja de cuenta con historial compartido | DEV-API037-04 | Privacidad/Chat: política aprobada; no inventar excepción a BR-011. |
 
-## Criterios de cierre técnico
+## Criterios de preparación para desarrollo y cierre técnico
 
 Contrato, almacén, autorización, índice TTL y pruebas de lectura quedan aprobados para esta entrega. DEC-003 sigue como trabajo posterior.
