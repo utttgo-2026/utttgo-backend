@@ -10,7 +10,7 @@ namespace UTTTGO.Api.Modules.Identity.Infrastructure;
 public sealed class SupabaseAuthClient(HttpClient client, IOptions<SupabaseOptions> settings,
     IHttpContextAccessor context, IValidatedJwtSubjectReader subjects,
     ILogger<SupabaseAuthClient> logger) : ISupabaseRegistration,
-    ISupabaseLogin, ISupabaseSessionIdentity
+    ISupabaseLogin, ISupabaseRefresh, ISupabaseSessionIdentity
 {
     // Never log an arbitrary provider-supplied string: it could contain credentials.
     private static readonly HashSet<string> SafeErrorCodes = new(StringComparer.Ordinal)
@@ -87,7 +87,24 @@ public sealed class SupabaseAuthClient(HttpClient client, IOptions<SupabaseOptio
             !root.TryGetProperty("expires_in", out var expiry) || !expiry.TryGetInt64(out var expiresIn))
             throw new ExternalDependencyUnavailableException();
         return new(true, Confirmed(user), Field(user, "id"), Field(user, "email"),
-            Field(root, "access_token"), expiresIn);
+            Field(root, "access_token"), expiresIn, Field(root, "refresh_token"));
+    }
+
+    public async Task<SupabaseRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    {
+        using var request = Request(HttpMethod.Post, "token?grant_type=refresh_token");
+        request.Content = JsonContent.Create(new { refresh_token = refreshToken });
+        using var response = await client.SendAsync(request, cancellationToken);
+        if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)
+            return new(false, false, null, null, null, 0);
+        if (!response.IsSuccessStatusCode) await ThrowUnavailableAsync(response, cancellationToken);
+        using var body = await ReadJsonAsync(response, cancellationToken);
+        var root = body.RootElement;
+        if (!root.TryGetProperty("user", out var user) || user.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("expires_in", out var expiry) || !expiry.TryGetInt64(out var expiresIn))
+            throw new ExternalDependencyUnavailableException();
+        return new(true, Confirmed(user), Field(user, "id"), Field(user, "email"),
+            Field(root, "access_token"), expiresIn, Field(root, "refresh_token"));
     }
 
     public async Task<ConfirmedSessionIdentity?> FindBySubjectAsync(string subject,

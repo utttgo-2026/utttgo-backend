@@ -1,0 +1,61 @@
+using System.Net;
+using System.Net.Http.Json;
+using FluentAssertions;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using UTTTGO.Api.Modules.Identity.Application;
+using UTTTGO.Api.Modules.Identity.Contracts;
+using Xunit;
+
+namespace UtttGo.IntegrationTests;
+
+public sealed class RefreshEndpointTests
+{
+    [Fact]
+    public async Task ValidRefreshReturnsAccessTokenAndSessionId()
+    {
+        using var client = Factory(new RefreshStub(new RefreshResult(RefreshOutcome.Success,
+            new LoginResponse("access", 3600, "Bearer", new LoginUserResponse("user", ["Buyer"], "Active"), "sid")))).CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "refresh" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var json = await response.Content.ReadAsStringAsync();
+        json.Should().Contain("accessToken").And.Contain("sessionId").And.NotContain("refresh");
+    }
+
+    [Fact]
+    public async Task InvalidBodyReturnsValidationError()
+    {
+        using var client = Factory(new RefreshStub(new RefreshResult(RefreshOutcome.Success))).CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("VALIDATION_ERROR");
+    }
+
+    [Fact]
+    public async Task ReplacedRefreshReturnsExactContract()
+    {
+        using var client = Factory(new RefreshStub(new RefreshResult(RefreshOutcome.Replaced))).CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "old" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("SESSION_REPLACED")
+            .And.Contain("La sesión fue reemplazada por un inicio de sesión más reciente.");
+    }
+
+    private static WebApplicationFactory<Program> Factory(IRefreshService service) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IRefreshService>();
+            services.AddSingleton(service);
+        }));
+
+    private sealed class RefreshStub(RefreshResult result) : IRefreshService
+    {
+        public Task<RefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken) =>
+            Task.FromResult(result);
+    }
+}

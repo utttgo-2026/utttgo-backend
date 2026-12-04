@@ -8,7 +8,7 @@ public interface ISessionService
     Task<SessionAuthorization> AuthenticateAsync(string token, CancellationToken cancellationToken);
 }
 
-public enum SessionOutcome { Success, Unauthorized, Suspended, ProfileMissing, Unavailable }
+public enum SessionOutcome { Success, Unauthorized, Replaced, Suspended, ProfileMissing, Unavailable }
 
 public sealed record SessionResult(SessionOutcome Outcome, SessionResponse? Response = null);
 public sealed record SessionAuthorization(SessionOutcome Outcome, LocalLoginProfile? Profile = null);
@@ -36,8 +36,9 @@ public sealed class SessionService(
             if (string.IsNullOrWhiteSpace(subject)) return new(SessionOutcome.Unauthorized);
 
             // Reuse the API-002 gate: it must also check token/sub binding and Redis revocation.
-            if (!await jwtGate.IsValidAndNotRevokedAsync(token, subject, cancellationToken))
-                return new(SessionOutcome.Unauthorized);
+            var validation = await jwtGate.ValidateSessionAsync(token, subject, cancellationToken);
+            if (validation == SessionValidationOutcome.Replaced) return new(SessionOutcome.Replaced);
+            if (validation != SessionValidationOutcome.Valid) return new(SessionOutcome.Unauthorized);
 
             var identity = await supabase.FindBySubjectAsync(subject, cancellationToken);
             if (identity is null || !identity.EmailConfirmed ||
@@ -51,7 +52,7 @@ public sealed class SessionService(
             if (profile.AccountStatus != "Active" || string.IsNullOrWhiteSpace(profile.Id) ||
                 string.IsNullOrWhiteSpace(profile.DisplayName) ||
                 !string.Equals(profile.SupabaseUserId, subject, StringComparison.Ordinal) ||
-                !string.Equals(profile.Email, identity.Email, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(EmailNormalizer.Normalize(profile.Email), EmailNormalizer.Normalize(identity.Email), StringComparison.Ordinal) ||
                 profile.Roles is null || profile.Roles.Count == 0 ||
                 profile.Roles.Any(string.IsNullOrWhiteSpace))
                 return new(SessionOutcome.Unauthorized);

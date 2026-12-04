@@ -14,9 +14,12 @@ public sealed class AuthController(
     IValidator<RegisterRequest> validator,
     ILoginService login,
     IValidator<LoginRequest> loginValidator,
-    ISessionService session) : ControllerBase
+    ISessionService session,
+    IRefreshService refresh,
+    IValidator<RefreshRequest> refreshValidator) : ControllerBase
 {
     private const string AcceptedMessage = "Si el registro puede procesarse, recibirás instrucciones para verificar tu correo.";
+    private const string ReplacedMessage = "La sesión fue reemplazada por un inicio de sesión más reciente.";
 
     [HttpPost("register")]
     [RequestSizeLimit(8 * 1024)] // Candidate limit for this small JSON body; not an approved NFR threshold.
@@ -80,10 +83,34 @@ public sealed class AuthController(
             SessionOutcome.Success when result.Response is not null => Ok(result.Response),
             SessionOutcome.ProfileMissing => NotFound(ApiError.Create(HttpContext, 404,
                 "PROFILE_NOT_FOUND", "Perfil no disponible.")),
+            SessionOutcome.Replaced => Unauthorized(ApiError.Create(HttpContext, 401,
+                "SESSION_REPLACED", ReplacedMessage)),
             SessionOutcome.Unauthorized => Unauthorized(ApiError.Create(HttpContext, 401,
                 "UNAUTHORIZED", "Sesión no autorizada.")),
             SessionOutcome.Suspended => StatusCode(403, ApiError.Create(HttpContext, 403,
                 "SESSION_ACCOUNT_SUSPENDED", "La cuenta está suspendida.")),
+            _ => StatusCode(503, ApiError.Create(HttpContext, 503,
+                "AUTH_UNAVAILABLE", "Servicio temporalmente no disponible."))
+        };
+    }
+
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken cancellationToken)
+    {
+        var validation = await refreshValidator.ValidateAsync(request, cancellationToken);
+        if (!validation.IsValid)
+            return BadRequest(ApiError.Create(HttpContext, 400, "VALIDATION_ERROR", "Solicitud inválida."));
+
+        var result = await refresh.RefreshAsync(request.RefreshToken!, cancellationToken);
+        return result.Outcome switch
+        {
+            RefreshOutcome.Success when result.Response is not null => Ok(result.Response),
+            RefreshOutcome.Replaced => Unauthorized(ApiError.Create(HttpContext, 401,
+                "SESSION_REPLACED", ReplacedMessage)),
+            RefreshOutcome.AccountSuspended => StatusCode(403, ApiError.Create(HttpContext, 403,
+                "ACCOUNT_SUSPENDED", "La cuenta está suspendida.")),
+            RefreshOutcome.Invalid => Unauthorized(ApiError.Create(HttpContext, 401,
+                "INVALID_REFRESH_TOKEN", "No se pudo renovar la sesión.")),
             _ => StatusCode(503, ApiError.Create(HttpContext, 503,
                 "AUTH_UNAVAILABLE", "Servicio temporalmente no disponible."))
         };

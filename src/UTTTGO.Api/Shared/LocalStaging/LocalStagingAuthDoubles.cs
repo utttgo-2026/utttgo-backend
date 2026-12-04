@@ -8,7 +8,7 @@ using UTTTGO.Api.Modules.Identity.Application;
 namespace UTTTGO.Api.Shared.LocalStaging;
 
 public sealed class LocalStagingAuthDoubles : ISupabaseRegistration, ISupabaseLogin,
-    IValidatedJwtSubjectReader, ILoginJwtGate, ISupabaseSessionIdentity, ISupabaseSessionRevoker
+    IValidatedJwtSubjectReader, ILoginJwtGate, ISupabaseRefresh, ISupabaseSessionIdentity, ISupabaseSessionRevoker
 {
     public const string Issuer = "https://local-staging.supabase.invalid";
     public const string Audience = "local-staging";
@@ -35,8 +35,12 @@ public sealed class LocalStagingAuthDoubles : ISupabaseRegistration, ISupabaseLo
     {
         if (!subjectsByEmail.TryGetValue(email, out var subject))
             return Task.FromResult(new SupabaseLoginResult(false, false, null, null, null, 0));
-        return Task.FromResult(new SupabaseLoginResult(true, true, subject, email, CreateToken(subject), 3600));
+        return Task.FromResult(new SupabaseLoginResult(true, true, subject, email, CreateToken(subject), 3600,
+            "local-refresh-token-" + subject));
     }
+
+    public Task<SupabaseRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken) =>
+        Task.FromResult(new SupabaseRefreshResult(false, false, null, null, null, 0));
 
     public Task<string?> ReadValidatedSubjectAsync(string token, CancellationToken cancellationToken) =>
         Task.FromResult(Validate(token)?.FindFirstValue(ClaimTypes.NameIdentifier));

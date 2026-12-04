@@ -8,10 +8,13 @@ public sealed class LogoutService(
     ILoginJwtGate jwtGate,
     IJwtRevocationStore revocations,
     ISupabaseSessionRevoker supabase, IDeviceTokenStore? deviceTokens = null,
-    IAuthenticatedLocalProfileReader? profiles = null) : ILogoutService
+    IAuthenticatedLocalProfileReader? profiles = null, IServiceProvider? services = null) : ILogoutService
 {
     public async Task<LogoutResult> LogoutAsync(string token, CancellationToken cancellationToken)
     {
+        _ = supabase;
+        _ = deviceTokens;
+        _ = profiles;
         JwtSecurityToken parsed;
         try
         {
@@ -28,8 +31,9 @@ public sealed class LogoutService(
 
         var revocationId = JwtRevocationIdentifier.For(parsed, token);
 
-        if (!await jwtGate.IsValidAndNotRevokedAsync(token, subject, cancellationToken))
-            return new(LogoutOutcome.Unauthorized);
+        var validation = await jwtGate.ValidateSessionAsync(token, subject, cancellationToken);
+        if (validation == SessionValidationOutcome.Replaced) return new(LogoutOutcome.Replaced);
+        if (validation != SessionValidationOutcome.Valid) return new(LogoutOutcome.Unauthorized);
 
         var ttl = DateTimeOffset.FromUnixTimeSeconds(expiration) - DateTimeOffset.UtcNow;
         if (ttl <= TimeSpan.Zero)
@@ -37,26 +41,17 @@ public sealed class LogoutService(
 
         try
         {
-            var profile = profiles is null ? null : await profiles.ReadAsync(token, cancellationToken);
-            if (deviceTokens is not null && profile?.Profile is not null)
-                await deviceTokens.RemoveForUserAsync(profile.Profile.Id, cancellationToken);
-        }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            return new(LogoutOutcome.Unavailable);
-        }
-
-        try
-        {
             if (!await revocations.TryRevokeAsync(revocationId, ttl, cancellationToken))
                 return new(LogoutOutcome.Unauthorized);
+            var sessions = services?.GetService<IActiveSessionRegistry>();
+            if (sessions is not null && !await sessions.CompareAndDeleteAsync(subject, revocationId, cancellationToken))
+                return new(LogoutOutcome.Replaced);
         }
         catch (ExternalDependencyUnavailableException)
         {
             return new(LogoutOutcome.Unavailable);
         }
 
-        await supabase.RevokeGloballyAsync(token, cancellationToken);
         return new(LogoutOutcome.Success);
     }
 }
