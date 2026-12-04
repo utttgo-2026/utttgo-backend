@@ -16,9 +16,9 @@ public sealed class MongoUserRepositories(MongoStore store) : IUserRegistrationR
 
     public async Task SavePendingBuyerAsync(PendingBuyerProfile profile, CancellationToken cancellationToken)
     {
+        profile = profile with { Email = EmailNormalizer.Normalize(profile.Email) };
         // The unique supabaseUserId index makes simultaneous registrations idempotent.
-        var filter = Builders<UserDocument>.Filter.Eq(user => user.SupabaseUserId, profile.SupabaseUserId) &
-            Builders<UserDocument>.Filter.Eq(user => user.Email, profile.Email);
+        var filter = Builders<UserDocument>.Filter.Eq(user => user.SupabaseUserId, profile.SupabaseUserId);
         var update = Builders<UserDocument>.Update
             .SetOnInsert(user => user.Id, ObjectId.GenerateNewId())
             .SetOnInsert(user => user.SupabaseUserId, profile.SupabaseUserId)
@@ -55,7 +55,8 @@ public sealed class MongoUserRepositories(MongoStore store) : IUserRegistrationR
 
         // A concurrent login may already have activated the same profile; never revive another state.
         var current = await FindBySubjectAsync(profile.SupabaseUserId, cancellationToken);
-        return current is not null && current.Id == profile.Id && current.Email == profile.Email &&
+        return current is not null && current.Id == profile.Id &&
+            EmailNormalizer.Normalize(current.Email) == EmailNormalizer.Normalize(profile.Email) &&
             current.AccountStatus == "Active" ? current : null;
     }
 
@@ -123,7 +124,7 @@ public sealed class MongoUserRepositories(MongoStore store) : IUserRegistrationR
         var update = Builders<UserDocument>.Update.Combine(
             Builders<UserDocument>.Update.Set(user => user.AccountStatus, "Deleted"),
             Builders<UserDocument>.Update.Set(user => user.DisplayName, "Cuenta eliminada"),
-            Builders<UserDocument>.Update.Set(user => user.Email, $"deleted+{deletedUserRef}@invalid.utttgo.local"),
+            Builders<UserDocument>.Update.Set(user => user.Email, $"deleted+{deletedUserRef.ToLowerInvariant()}@invalid.utttgo.local"),
             Builders<UserDocument>.Update.Set(user => user.Phone, null),
             Builders<UserDocument>.Update.Set(user => user.AvatarMediaAssetId, null),
             Builders<UserDocument>.Update.Set(user => user.DeletedUserRef, deletedUserRef),

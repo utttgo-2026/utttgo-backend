@@ -18,6 +18,10 @@ public sealed class IdentityMongoIndexes(MongoStore store, IOptions<MongoOptions
             [
                 new CreateIndexModel<UserDocument>(keys.Ascending(user => user.SupabaseUserId),
                     new CreateIndexOptions { Name = "supabaseUserId_unique", Unique = true }),
+                new CreateIndexModel<UserDocument>(keys.Ascending(user => user.Email),
+                    new CreateIndexOptions<UserDocument> { Name = "email_active_unique", Unique = true,
+                        PartialFilterExpression = Builders<UserDocument>.Filter.In(user => user.AccountStatus,
+                            ["Active", "PendingEmailVerification", "Suspended"]) }),
                 new CreateIndexModel<UserDocument>(keys.Descending(user => user.CreatedAt).Ascending(user => user.Id),
                     new CreateIndexOptions { Name = "createdAt_desc_id_asc" }),
                 new CreateIndexModel<UserDocument>(keys.Ascending(user => user.CreatedAt).Ascending(user => user.Id),

@@ -22,6 +22,8 @@ public sealed class LogoutController(ILogoutService logout) : ControllerBase
         return result.Outcome switch
         {
             LogoutOutcome.Success => NoContent(),
+            LogoutOutcome.Replaced => Unauthorized(ApiError.Create(HttpContext, 401,
+                "SESSION_REPLACED", "La sesión fue reemplazada por un inicio de sesión más reciente.")),
             LogoutOutcome.Unauthorized => Unauthorized(ApiError.Create(HttpContext, 401,
                 "UNAUTHORIZED", "Sesión no autorizada.")),
             _ => StatusCode(503, ApiError.Create(HttpContext, 503,

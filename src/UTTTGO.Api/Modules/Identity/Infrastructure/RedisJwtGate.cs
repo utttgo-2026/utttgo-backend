@@ -20,6 +20,14 @@ public sealed class RedisJwtGate(IServiceProvider services, IOptions<SupabaseJwt
 {
     public async Task<bool> IsValidAndNotRevokedAsync(string token, string subject,
         CancellationToken cancellationToken)
+        => await ValidateInternalAsync(token, subject, cancellationToken, false) == SessionValidationOutcome.Valid;
+
+    public async Task<SessionValidationOutcome> ValidateSessionAsync(string token, string subject,
+        CancellationToken cancellationToken)
+        => await ValidateInternalAsync(token, subject, cancellationToken, true);
+
+    private async Task<SessionValidationOutcome> ValidateInternalAsync(string token, string subject,
+        CancellationToken cancellationToken, bool requireCurrent)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var options = settings.Value;
@@ -37,12 +45,11 @@ public sealed class RedisJwtGate(IServiceProvider services, IOptions<SupabaseJwt
         }
         catch (Exception exception) when (exception is ArgumentException or SecurityTokenException)
         {
-            return false;
+            return SessionValidationOutcome.Invalid;
         }
 
         if (untrusted.Header.Alg != (jwks ? SecurityAlgorithms.RsaSha256 : SecurityAlgorithms.HmacSha256) &&
-            !(jwks && untrusted.Header.Alg == SecurityAlgorithms.EcdsaSha256)) return false;
-        if (!untrusted.Payload.ContainsKey("exp") || string.IsNullOrWhiteSpace(untrusted.Payload.Sub)) return false;
+            !(jwks && untrusted.Header.Alg == SecurityAlgorithms.EcdsaSha256)) return SessionValidationOutcome.Invalid;
 
         IEnumerable<SecurityKey> signingKeys;
         if (jwks)
@@ -83,19 +90,21 @@ public sealed class RedisJwtGate(IServiceProvider services, IOptions<SupabaseJwt
             var principal = handler.ValidateToken(token, parameters, out var validated);
             if (validated is not JwtSecurityToken signed ||
                 !string.Equals(signed.Payload.Sub, subject, StringComparison.Ordinal) ||
-                !string.Equals(principal.FindFirst("sub")?.Value, subject, StringComparison.Ordinal)) return false;
+                !string.Equals(principal.FindFirst("sub")?.Value, subject, StringComparison.Ordinal)) return SessionValidationOutcome.Invalid;
             var revocationId = JwtRevocationIdentifier.For(signed, token);
             try
             {
                 var database = services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
-                if (await database.KeyExistsAsync($"revoked:{revocationId}")) return false;
-                if (signed.Payload.Expiration is { } expiration)
+                if (signed.Payload.Expiration is not { } expiration) return SessionValidationOutcome.Invalid;
+                if (await database.KeyExistsAsync($"revoked:{revocationId}")) return SessionValidationOutcome.Invalid;
+                if (requireCurrent)
                 {
-                    var registry = services.GetService<IActiveSessionRegistry>();
-                    if (registry is not null)
-                        await registry.RegisterAsync(subject, revocationId, expiration, cancellationToken);
+                    var current = await database.StringGetAsync($"session:current:{subject}");
+                    if (!current.IsNull && !current.ToString().StartsWith(revocationId + "|", StringComparison.Ordinal))
+                        return SessionValidationOutcome.Replaced;
+                    if (current.IsNull) return SessionValidationOutcome.Invalid;
                 }
-                return true;
+                return SessionValidationOutcome.Valid;
             }
             catch (RedisException)
             {
@@ -104,11 +113,11 @@ public sealed class RedisJwtGate(IServiceProvider services, IOptions<SupabaseJwt
         }
         catch (SecurityTokenException)
         {
-            return false;
+            return SessionValidationOutcome.Invalid;
         }
         catch (ArgumentException)
         {
-            return false;
+            return SessionValidationOutcome.Invalid;
         }
     }
 

@@ -7,9 +7,17 @@ public interface ISupabaseLogin
         CancellationToken cancellationToken);
 }
 
+public interface ISupabaseRefresh
+{
+    Task<SupabaseRefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken);
+}
+
 public sealed record SupabaseLoginResult(
     bool CredentialsValid, bool EmailConfirmed, string? Subject, string? Email,
-    string? AccessToken, long ExpiresIn);
+    string? AccessToken, long ExpiresIn, string? RefreshToken = null);
+
+public sealed record SupabaseRefreshResult(bool Succeeded, bool EmailConfirmed, string? Subject,
+    string? Email, string? AccessToken, long ExpiresIn, string? RefreshToken = null);
 
 public interface ILoginProfileRepository
 {
@@ -27,4 +35,11 @@ public sealed record LocalLoginProfile(string Id, string SupabaseUserId, string 
 public interface ILoginJwtGate
 {
     Task<bool> IsValidAndNotRevokedAsync(string token, string subject, CancellationToken cancellationToken);
+
+    async Task<SessionValidationOutcome> ValidateSessionAsync(string token, string subject,
+        CancellationToken cancellationToken) =>
+        await IsValidAndNotRevokedAsync(token, subject, cancellationToken)
+            ? SessionValidationOutcome.Valid : SessionValidationOutcome.Invalid;
 }
+
+public enum SessionValidationOutcome { Valid, Replaced, Invalid, Unavailable }

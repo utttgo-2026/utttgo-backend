@@ -170,6 +170,8 @@ builder.Services.AddScoped<IValidator<RegisterRequest>, RegisterRequestValidator
 builder.Services.AddScoped<IRegistrationService, RegistrationService>();
 builder.Services.AddScoped<IValidator<LoginRequest>, LoginRequestValidator>();
 builder.Services.AddScoped<ILoginService, LoginService>();
+builder.Services.AddScoped<IRefreshService, RefreshService>();
+builder.Services.AddScoped<IValidator<RefreshRequest>, RefreshRequestValidator>();
 builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddScoped<IOwnProfileService, OwnProfileService>();
 builder.Services.AddScoped<IUpdateOwnProfileService, UpdateOwnProfileService>();
@@ -191,6 +193,7 @@ builder.Services.AddScoped<IAuthRateLimitGate, RedisAuthRateLimitGate>();
 builder.Services.AddScoped<ISupabaseRegistration>(services => services.GetRequiredService<SupabaseAuthClient>());
 builder.Services.AddSingleton<IUserRegistrationRepository>(services => services.GetRequiredService<MongoUserRepositories>());
 builder.Services.AddScoped<ISupabaseLogin>(services => services.GetRequiredService<SupabaseAuthClient>());
+builder.Services.AddScoped<ISupabaseRefresh>(services => services.GetRequiredService<SupabaseAuthClient>());
 builder.Services.AddSingleton<ILoginProfileRepository>(services => services.GetRequiredService<MongoUserRepositories>());
 builder.Services.AddScoped<ILoginJwtGate, RedisJwtGate>();
 builder.Services.AddScoped<ILogoutService, LogoutService>();
@@ -366,6 +369,7 @@ if (builder.Environment.IsEnvironment("LocalStaging") &&
 {
     builder.Services.RemoveAll<ISupabaseRegistration>();
     builder.Services.RemoveAll<ISupabaseLogin>();
+    builder.Services.RemoveAll<ISupabaseRefresh>();
     builder.Services.RemoveAll<IValidatedJwtSubjectReader>();
     builder.Services.RemoveAll<ILoginJwtGate>();
     builder.Services.RemoveAll<ISupabaseSessionIdentity>();
@@ -373,6 +377,7 @@ if (builder.Environment.IsEnvironment("LocalStaging") &&
     builder.Services.AddSingleton<LocalStagingAuthDoubles>();
     builder.Services.AddSingleton<ISupabaseRegistration>(services => services.GetRequiredService<LocalStagingAuthDoubles>());
     builder.Services.AddSingleton<ISupabaseLogin>(services => services.GetRequiredService<LocalStagingAuthDoubles>());
+    builder.Services.AddSingleton<ISupabaseRefresh>(services => services.GetRequiredService<LocalStagingAuthDoubles>());
     builder.Services.AddSingleton<IValidatedJwtSubjectReader>(services => services.GetRequiredService<LocalStagingAuthDoubles>());
     builder.Services.AddSingleton<ILoginJwtGate>(services => services.GetRequiredService<LocalStagingAuthDoubles>());
     builder.Services.AddSingleton<ISupabaseSessionIdentity>(services => services.GetRequiredService<LocalStagingAuthDoubles>());

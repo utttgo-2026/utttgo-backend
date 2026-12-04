@@ -50,6 +50,32 @@ public sealed class SessionSecurityTests
             .And.NotContain("supabaseUserId");
     }
 
+    [Fact]
+    public async Task ReplacedSessionReturnsExactUnauthorizedContract()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services =>
+            {
+                services.RemoveAll<ISessionService>();
+                services.AddSingleton<ISessionService>(new ReplacedSession());
+            }));
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "old-token");
+        using var response = await client.GetAsync("/api/v1/auth/me");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("SESSION_REPLACED")
+            .And.Contain("La sesión fue reemplazada por un inicio de sesión más reciente.");
+    }
+
+    private sealed class ReplacedSession : ISessionService
+    {
+        public Task<SessionResult> GetSessionAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult(new SessionResult(SessionOutcome.Replaced));
+        public Task<SessionAuthorization> AuthenticateAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult(new SessionAuthorization(SessionOutcome.Replaced));
+    }
+
     private static async Task<HttpResponseMessage> Get(WebApplicationFactory<Program> factory)
     {
         using var client = factory.CreateClient();

@@ -17,12 +17,14 @@ public sealed class LoginService(
     ISupabaseLogin supabase,
     ILoginProfileRepository profiles,
     ILoginJwtGate jwtGate,
-    IExplicitReauthenticationStore? reauthentication = null) : ILoginService
+    IExplicitReauthenticationStore? reauthentication = null,
+    IServiceProvider? services = null) : ILoginService
 {
     public async Task<LoginResult> LoginAsync(string email, string password, CancellationToken cancellationToken)
     {
         try
         {
+            email = EmailNormalizer.Normalize(email);
             if (!await rateLimit.IsAllowedAsync(cancellationToken))
                 return new LoginResult(LoginOutcome.RateLimited);
 
@@ -34,7 +36,7 @@ public sealed class LoginService(
                 return new LoginResult(LoginOutcome.InvalidCredentials);
 
             if (string.IsNullOrWhiteSpace(identity.Subject) ||
-                !string.Equals(identity.Email, email, StringComparison.OrdinalIgnoreCase))
+                !string.Equals(EmailNormalizer.Normalize(identity.Email ?? string.Empty), email, StringComparison.Ordinal))
                 return new LoginResult(LoginOutcome.InvalidCredentials);
 
             // Never create a missing profile or trust identity/roles from the token.
@@ -43,7 +45,7 @@ public sealed class LoginService(
             if (profile is null || profile.AccountStatus is not ("Active" or "PendingEmailVerification") ||
                 string.IsNullOrWhiteSpace(profile.Id) ||
                 !string.Equals(profile.SupabaseUserId, identity.Subject, StringComparison.Ordinal) ||
-                !string.Equals(profile.Email, identity.Email, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(EmailNormalizer.Normalize(profile.Email), EmailNormalizer.Normalize(identity.Email ?? string.Empty), StringComparison.Ordinal) ||
                 profile.Roles is null || profile.Roles.Count == 0 ||
                 profile.Roles.Any(string.IsNullOrWhiteSpace))
                 return new LoginResult(LoginOutcome.InvalidCredentials);
@@ -60,16 +62,26 @@ public sealed class LoginService(
                 profile = await profiles.ActivatePendingAsync(profile, cancellationToken);
                 if (profile is null || profile.AccountStatus != "Active" ||
                     !string.Equals(profile.SupabaseUserId, identity.Subject, StringComparison.Ordinal) ||
-                    !string.Equals(profile.Email, identity.Email, StringComparison.OrdinalIgnoreCase))
+                    !string.Equals(EmailNormalizer.Normalize(profile.Email), EmailNormalizer.Normalize(identity.Email ?? string.Empty), StringComparison.Ordinal))
                     return new LoginResult(LoginOutcome.InvalidCredentials);
             }
 
             if (reauthentication is not null)
                 await reauthentication.MarkAsync(identity.AccessToken, identity.ExpiresIn, cancellationToken);
 
+            string? sessionId = null;
+            if (services is not null && SessionToken.TryRead(identity.AccessToken, out var revocationId, out var expiresAt))
+            {
+                var sessions = services.GetService<IActiveSessionRegistry>();
+                if (sessions is null) return new LoginResult(LoginOutcome.Unavailable);
+                await sessions.ReplaceAsync(identity.Subject, revocationId, expiresAt, identity.RefreshToken,
+                    cancellationToken);
+                sessionId = revocationId;
+            }
+
             return new LoginResult(LoginOutcome.Success,
                 new LoginResponse(identity.AccessToken, identity.ExpiresIn, "Bearer",
-                    new LoginUserResponse(profile.Id, profile.Roles.ToArray(), profile.AccountStatus)));
+                    new LoginUserResponse(profile.Id, profile.Roles.ToArray(), profile.AccountStatus), sessionId));
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
