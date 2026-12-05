@@ -1,6 +1,6 @@
 # plan.md — Infraestructura AWS Free Tier · Backend UTTT-GO
 
-> Versión documental **1.1** · 2026-11-06 · Derivado de `spec.md` v1.1 (aprobada). Estado: IaC implementada y **aplicada por el propietario** (EIP `3.129.142.54`); despliegue en la EC2 materializado en la raíz del repositorio y validado localmente; ejecución en la instancia, TLS y evidencia de costo $0 pendientes.
+> Versión documental **1.2** · 2026-12-04 · Derivado de `spec.md` v1.2 (aprobada). Estado: IaC implementada y **aplicada por el propietario** (EIP `3.129.142.54`); el flujo TLS fail-closed queda materializado y requiere evidencia del siguiente despliegue.
 
 ## 1. Secuencia de implementación
 
@@ -20,6 +20,7 @@
 | P12 | `setup.sh` para Ubuntu 24.04: instala Docker, Docker Compose y Certbot, prepara `.env`, construye y levanta el stack con 2 réplicas, emite el TLS con hook de renovación y verifica | AGENT-BE-01 | Completado |
 | P13 | Ajuste de Terraform para acceso a IMDS desde los contenedores (`http_put_response_hop_limit = 2`) y `apply` de actualización | AGENT-BE-01 + propietario | Código listo; `apply` pendiente |
 | P14 | Ejecución de `setup.sh` en la EC2 con dominio real, verificación de las 2 réplicas y del certificado | Propietario | Pendiente |
+| P15 | Aplicar el contrato fail-closed: emitir/validar TLS, redirigir HTTP, verificar HSTS y exigir `PRODUCTION_BASE_URL/health` HTTPS `200` en CD | AGENT-BE-01 + propietario | Código listo; evidencia del siguiente despliegue pendiente |
 
 ## 2. Decisiones de diseño
 

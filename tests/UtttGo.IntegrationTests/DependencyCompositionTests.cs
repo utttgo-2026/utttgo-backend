@@ -14,7 +14,6 @@ public sealed class DependencyCompositionTests
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
-            builder.UseSetting("MONGODB_URI", "mongodb://localhost:27017");
             builder.UseSetting("REDIS_URL", "redis://localhost:6379");
         });
         using var scope = factory.Services.CreateScope();

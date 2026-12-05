@@ -63,11 +63,23 @@ public sealed class MediaDeletionMongoIndexes(MongoStore store, IOptions<MongoOp
                 new CreateIndexModel<MediaDeletionOutboxDocument>(
                     Builders<MediaDeletionOutboxDocument>.IndexKeys
                         .Ascending(x => x.Status).Ascending(x => x.NextAttemptAt).Ascending(x => x.CreatedAt),
-                    new CreateIndexOptions { Name = "dispatch_queue" })], cancellationToken);
+                     new CreateIndexOptions { Name = "dispatch_queue" })], cancellationToken);
+
+            var assets = store.Database.GetCollection<MediaDocument>("mediaAssets");
+            await assets.Indexes.CreateOneAsync(new CreateIndexModel<MediaDocument>(
+                Builders<MediaDocument>.IndexKeys.Ascending(item => item.CreatedAt),
+                new CreateIndexOptions<MediaDocument>
+                {
+                    Name = "pendingUpload_createdAt_ttl",
+                    ExpireAfter = TimeSpan.FromHours(24),
+                    PartialFilterExpression = Builders<MediaDocument>.Filter.Eq(item => item.Status,
+                        MediaStatus.PendingUpload)
+                }), cancellationToken: cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("Media deletion outbox indexes could not be created; dispatch will retry.");
+            logger.LogCritical(ex, "MongoDB Media index initialization failed.");
+            throw new InvalidOperationException("MongoDB Media index initialization failed.", ex);
         }
     }
 

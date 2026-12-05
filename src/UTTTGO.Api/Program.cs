@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Driver;
 using StackExchange.Redis;
+using System.Text.Json;
 using UTTTGO.Api.Modules.Admin.Application;
 using UTTTGO.Api.Modules.Admin.Contracts;
 using UTTTGO.Api.Modules.Admin.Infrastructure;
@@ -42,6 +43,10 @@ using UTTTGO.Api.Modules.Notifications.Application;
 using UTTTGO.Api.Modules.Notifications.Contracts;
 using UTTTGO.Api.Modules.Notifications.Infrastructure;
 using UTTTGO.Api.Modules.Notifications.Validators;
+using UTTTGO.Api.Modules.Favorites.Application;
+using UTTTGO.Api.Modules.Favorites.Contracts;
+using UTTTGO.Api.Modules.Favorites.Infrastructure;
+using UTTTGO.Api.Modules.Favorites.Validators;
 using UTTTGO.Api.Modules.Chat.Application;
 using UTTTGO.Api.Modules.Chat.Infrastructure;
 using UTTTGO.Api.Shared.OpenApi;
@@ -51,11 +56,22 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 builder.Services.AddControllers(options => options.Filters.Add<LoginRateLimitPartitionFilter>());
+var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins")
+    .GetChildren()
+    .Select(section => section.Value)
+    .Where(origin => !string.IsNullOrWhiteSpace(origin))
+    .Select(origin => origin!)
+    .ToArray();
+builder.Services.AddCors(options => options.AddPolicy("ClientsPolicy", policy =>
+    policy.WithOrigins(allowedOrigins)
+        .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
+        .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Correlation-Id")));
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;
-    options.MimeTypes = ["application/json", "application/problem+json"];
+    options.MimeTypes = ["application/json"];
     options.Providers.Add<BrotliCompressionProvider>();
     options.Providers.Add<GzipCompressionProvider>();
 });
@@ -79,8 +95,18 @@ builder.Services.AddSingleton<IMongoClient>(services =>
 });
 builder.Services.AddSingleton<MongoStore>();
 builder.Services.AddHostedService<IdentityMongoIndexes>();
+builder.Services.Configure<DemoAdminSeedOptions>(options =>
+{
+    options.Enabled = builder.Configuration.GetValue<bool>("DEMO_ADMIN_SEED_ENABLED");
+    options.SupabaseUserId = builder.Configuration["DEMO_ADMIN_SUPABASE_USER_ID"];
+    options.Email = builder.Configuration["DEMO_ADMIN_EMAIL"];
+    options.DisplayName = builder.Configuration["DEMO_ADMIN_DISPLAY_NAME"];
+});
+builder.Services.AddHostedService<DemoAdminSeedHostedService>();
 builder.Services.Configure<RedisOptions>(options => options.Url = builder.Configuration["REDIS_URL"]);
 builder.Services.Configure<RateLimitingOptions>(builder.Configuration.GetSection("RateLimiting"));
+builder.Services.Configure<NotificationOptions>(builder.Configuration.GetSection("Notifications"));
+builder.Services.Configure<FavoriteOptions>(builder.Configuration.GetSection("Favorites"));
 builder.Services.Configure<CatalogSeedOptions>(options =>
     options.Enabled = bool.TryParse(builder.Configuration["CATALOG_SEED_ENABLED"], out var enabled) && enabled);
 builder.Services.Configure<SupabaseJwtOptions>(options =>
@@ -133,8 +159,12 @@ builder.Services.AddSingleton(new HttpClient(new HttpClientHandler { AllowAutoRe
 });
 builder.Services.Configure<ApiBehaviorOptions>(options =>
 {
-    options.InvalidModelStateResponseFactory = context => new BadRequestObjectResult(
-        ApiError.Create(context.HttpContext, 400, "INVALID_REQUEST", "Solicitud inválida."));
+    options.InvalidModelStateResponseFactory = context => new JsonResult(
+        ApiError.Create(context.HttpContext, 400, "INVALID_REQUEST", "Solicitud inválida."))
+    {
+        StatusCode = StatusCodes.Status400BadRequest,
+        ContentType = "application/json"
+    };
 });
 builder.Services.AddScoped<IValidator<RegisterRequest>, RegisterRequestValidator>();
 builder.Services.AddScoped<IRegistrationService, RegistrationService>();
@@ -211,6 +241,8 @@ builder.Services.AddScoped<IValidator<UpdateProductAvailabilityRequest>, UpdateP
 builder.Services.AddSingleton<MongoProductRepository>();
 builder.Services.AddSingleton<IProductRepository>(services =>
     services.GetRequiredService<MongoProductRepository>());
+builder.Services.AddSingleton<IProductSummaryReader>(services =>
+    services.GetRequiredService<MongoProductRepository>());
 builder.Services.AddSingleton<IAccountDeletionCatalog>(services =>
     services.GetRequiredService<MongoProductRepository>());
 builder.Services.AddSingleton<IAccountStatusCatalog>(services =>
@@ -223,6 +255,10 @@ builder.Services.AddScoped<IListProductsService, ListProductsService>();
 builder.Services.AddScoped<IListOwnProductsService, ListOwnProductsService>();
 builder.Services.AddScoped<IGetProductService, GetProductService>();
 builder.Services.AddScoped<IListCategoriesService, ListCategoriesService>();
+builder.Services.AddScoped<IAdminCategoryService, AdminCategoryService>();
+builder.Services.AddScoped<IAdminCategoryRateLimitGate, RedisAdminCategoryRateLimitGate>();
+builder.Services.AddScoped<IValidator<CreateCategoryRequest>, CreateCategoryRequestValidator>();
+builder.Services.AddScoped<IValidator<UpdateCategoryRequest>, UpdateCategoryRequestValidator>();
 builder.Services.AddScoped<ICreateProductService, CreateProductService>();
 builder.Services.AddScoped<IUpdateProductService, UpdateProductService>();
 builder.Services.AddScoped<IUpdateProductAvailabilityService, UpdateProductAvailabilityService>();
@@ -268,6 +304,7 @@ builder.Services.AddSingleton<IOrderRepository>(services =>
     services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IActiveOrderReader>(services => services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IDeliveredOrderReader>(services => services.GetRequiredService<MongoOrderRepository>());
+builder.Services.AddSingleton<IWeeklyOrderMetricsReader>(services => services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IOrderChatParticipantReader>(services =>
     services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IOrderAuditWriter, MongoOrderAuditWriter>();
@@ -285,6 +322,12 @@ builder.Services.AddScoped<IValidator<CreateReviewRequest>, CreateReviewRequestV
 builder.Services.AddScoped<IValidator<SellerReviewsQuery>, SellerReviewsQueryValidator>();
 builder.Services.AddSingleton<MongoReviewRepository>();
 builder.Services.AddSingleton<IReviewRepository>(services => services.GetRequiredService<MongoReviewRepository>());
+builder.Services.AddSingleton<IWeeklyReviewMetricsReader>(services => services.GetRequiredService<MongoReviewRepository>());
+builder.Services.AddSingleton<IReviewModerationAudit, MongoReviewModerationAudit>();
+builder.Services.AddScoped<IAdminReviewModerationRateLimitGate, RedisAdminReviewModerationRateLimitGate>();
+builder.Services.AddScoped<IAdminWeeklyReportRateLimitGate, RedisAdminWeeklyReportRateLimitGate>();
+builder.Services.AddScoped<IModerateReviewService, ModerateReviewService>();
+builder.Services.AddScoped<IWeeklyReportService, WeeklyReportService>();
 builder.Services.AddScoped<IReviewsRateLimitGate, RedisReviewsRateLimitGate>();
 builder.Services.AddScoped<ICreateReviewService, CreateReviewService>();
 builder.Services.AddScoped<ListSellerReviewsService>();
@@ -296,7 +339,21 @@ builder.Services.AddSingleton<IDeviceTokenStore, MongoDeviceTokenStore>();
 builder.Services.AddScoped<IDeviceTokenStatusRemover, AdminDeviceTokenStatusRemover>();
 builder.Services.AddScoped<IDeviceTokenService, DeviceTokenService>();
 builder.Services.AddScoped<INotificationsRateLimitGate, RedisNotificationsRateLimitGate>();
+builder.Services.AddScoped<INotificationReadRateLimitGate, RedisNotificationReadRateLimitGate>();
 builder.Services.AddScoped<IValidator<RegisterDeviceTokenRequest>, RegisterDeviceTokenRequestValidator>();
+builder.Services.AddSingleton<INotificationRepository, MongoNotificationRepository>();
+builder.Services.AddScoped<IListNotificationsService, ListNotificationsService>();
+builder.Services.AddScoped<IMarkNotificationReadService, MarkNotificationReadService>();
+builder.Services.AddScoped<IValidator<NotificationsQuery>, NotificationsQueryValidator>();
+builder.Services.AddScoped<IValidator<MarkNotificationReadRequest>, MarkNotificationReadRequestValidator>();
+builder.Services.AddSingleton<IFavoriteRepository, MongoFavoriteRepository>();
+builder.Services.AddScoped<IFavoritesRateLimitGate, RedisFavoritesRateLimitGate>();
+builder.Services.AddScoped<IListFavoritesService, ListFavoritesService>();
+builder.Services.AddScoped<IAddFavoriteService, AddFavoriteService>();
+builder.Services.AddScoped<IRemoveFavoriteService, RemoveFavoriteService>();
+builder.Services.AddScoped<IValidator<FavoritesQuery>, FavoritesQueryValidator>();
+builder.Services.AddScoped<IValidator<string>, FavoriteProductIdValidator>();
+builder.Services.AddHostedService<FavoriteMongoIndexes>();
 builder.Services.AddSingleton<INotificationSender, FirebaseAdminNotificationSender>();
 builder.Services.AddSingleton<INotificationEventPublisher, MongoNotificationOutbox>();
 builder.Services.AddHostedService<NotificationMongoIndexes>();
@@ -305,6 +362,7 @@ builder.Services.AddSingleton<IOrderMessageRepository, MongoOrderMessageReposito
 builder.Services.AddScoped<IChatRateLimitGate, RedisChatRateLimitGate>();
 builder.Services.AddScoped<IChatService, ChatService>();
 builder.Services.AddHostedService<ChatMongoIndexes>();
+builder.Services.AddHostedService<MongoIndexStartupCheck>();
 
 if (builder.Environment.IsEnvironment("LocalStaging") &&
     builder.Configuration.GetValue<bool>("LOCAL_STAGING_ENABLED"))
@@ -332,8 +390,88 @@ var app = builder.Build();
 
 // Configure the HTTP request pipeline.
 app.MapOpenApi();
-app.MapGet("/openapi", () => Results.Content(OpenApiUiPage.Html, "text/html; charset=utf-8"));
+app.MapGet("/openapi", () => Results.Content(OpenApiUiPage.Html, "text/html; charset=utf-8"))
+    .ExcludeFromDescription();
 
+app.UseStatusCodePages(async statusCodeContext =>
+{
+    var response = statusCodeContext.HttpContext.Response;
+    if (response.StatusCode is >= 400 and < 600 && !response.HasStarted)
+    {
+        response.ContentType = "application/json";
+        var payload = JsonSerializer.SerializeToUtf8Bytes(
+            ApiError.Create(statusCodeContext.HttpContext, response.StatusCode, "REQUEST_FAILED",
+                "No se pudo procesar la solicitud."), JsonSerializerOptions.Web);
+        response.ContentLength = payload.Length;
+        await response.Body.WriteAsync(payload, statusCodeContext.HttpContext.RequestAborted);
+    }
+});
+
+app.Use(async (context, next) =>
+{
+    var response = context.Response;
+    var originalBody = response.Body;
+    await using var bufferedBody = new MemoryStream();
+    response.Body = bufferedBody;
+    try
+    {
+        await next();
+        if (bufferedBody.Length == 0 && response.StatusCode is >= 400 and < 600)
+        {
+            var (code, message) = response.StatusCode switch
+            {
+                StatusCodes.Status400BadRequest => ("INVALID_REQUEST", "Solicitud inválida."),
+                StatusCodes.Status401Unauthorized => ("UNAUTHORIZED", "Sesión no autorizada."),
+                StatusCodes.Status403Forbidden => ("FORBIDDEN", "Acceso denegado."),
+                StatusCodes.Status404NotFound => ("NOT_FOUND", "Recurso no encontrado."),
+                StatusCodes.Status405MethodNotAllowed => ("METHOD_NOT_ALLOWED", "Método no permitido."),
+                _ => ("REQUEST_FAILED", "No se pudo procesar la solicitud.")
+            };
+
+            response.ContentType = "application/json";
+            var payload = JsonSerializer.SerializeToUtf8Bytes(
+                ApiError.Create(context, response.StatusCode, code, message), JsonSerializerOptions.Web);
+            response.ContentLength = payload.Length;
+            await response.Body.WriteAsync(payload, context.RequestAborted);
+        }
+
+        bufferedBody.Position = 0;
+        await bufferedBody.CopyToAsync(originalBody);
+    }
+    finally
+    {
+        response.Body = originalBody;
+    }
+});
+
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Referrer-Policy"] = "no-referrer";
+        headers["Permissions-Policy"] = "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()";
+        headers["Content-Security-Policy"] = context.Request.Path == "/openapi"
+            ? "default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; connect-src 'self'; frame-ancestors 'none'"
+            : "default-src 'none'; frame-ancestors 'none'";
+
+        if (context.Request.Headers.TryGetValue("Authorization", out var authorization) &&
+            authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            headers["Cache-Control"] = "no-store";
+
+        if (context.Response.StatusCode == StatusCodes.Status404NotFound)
+            headers["Cache-Control"] = "no-store";
+
+        headers.Remove("Server");
+        headers.Remove("X-Powered-By");
+        return Task.CompletedTask;
+    });
+
+    await next();
+});
+app.UseCors("ClientsPolicy");
 app.UseResponseCompression();
 app.UseHttpsRedirection();
 

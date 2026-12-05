@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.IO.Compression;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Xunit;
@@ -75,6 +76,15 @@ public sealed class OpenApiContractTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
         response.Content.Headers.ContentEncoding.Should().ContainSingle("gzip");
+
+        var compressed = await response.Content.ReadAsByteArrayAsync();
+        await using var compressedStream = new MemoryStream(compressed);
+        await using var gzip = new GZipStream(compressedStream, CompressionMode.Decompress);
+        await using var decompressed = new MemoryStream();
+        await gzip.CopyToAsync(decompressed);
+
+        decompressed.Length.Should().BeGreaterThan(1024);
+        compressed.LongLength.Should().BeLessThan(decompressed.Length);
     }
 
     [Fact]

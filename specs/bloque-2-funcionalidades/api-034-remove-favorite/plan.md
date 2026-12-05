@@ -1,6 +1,6 @@
 # API-034 — Quitar producto favorito · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,7 +8,8 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Arquitectura existente
 
-Sin módulo Favorites ni pruebas; reusar colección/escritor e índice único de API-033 y controlador compartido API-032, no crear segunda colección/repo.
+Reusar colección/escritor e índice único de API-033 y el controlador compartido
+con API-032; no crear segunda colección/repo.
 
 ## Componentes involucrados
 
@@ -36,7 +37,9 @@ JWT/blacklist → rate limit Redis → validar productId → derivar userId → 
 
 ## Orden de implementación
 
-DEV-API034-01 ratifica ausente/retirado; DEV-API034-02 guard/controlador; DEV-API034-03 borrado filtrado/idempotencia; DEV-API034-04 pruebas falla/concurrencia; reusar código API-033 cuando exista.
+DEV-API034-01 ratifica ausente/retirado; DEV-API034-02 guard/controlador;
+DEV-API034-03 borrado filtrado/idempotencia; DEV-API034-04 pruebas de fallo y
+concurrencia.
 
 ## Dependencias y bloqueos
 

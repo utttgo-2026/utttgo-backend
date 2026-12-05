@@ -1,7 +1,7 @@
 # API-020 — Crear categoría · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 
@@ -9,7 +9,7 @@ API-020 `POST /api/v1/admin/categories`, módulo dueño `Catalog` con autorizaci
 
 ## Estado de aprobación
 
-RF-12 confirma administración de categorías y permanencia de API-019..022; Sprint 2 no aprobado. JSON, slug, política de unicidad, estado inicial, auditoría y HTTP por conciliar; no inferirlos de rutas Admin existentes.
+RF-12 confirma administración de categorías y permanencia de API-019..022. Esta ficha aprueba JSON, normalización, unicidad, estado inicial, auditoría mínima e HTTP para implementar el endpoint.
 
 ## Responsabilidad única
 
@@ -27,8 +27,8 @@ Crear categoría propia del catálogo como Admin autorizado para que aparezca en
 
 | Regla | Fuente expresa | Límite |
 |---|---|---|
-| Admin gestiona categorías; su ocultación no borra publicaciones | RF-12 [fase 03](../../phase-03-catalog-offers/spec.md) | DTO, nombres y transiciones pendientes. |
-| Roles de perfil local, nunca claims aportados por cliente | [Constitución § 6](../../../docs/constitution.md) | Forma de auditoría/HTTP por ratificar. |
+| Admin gestiona categorías; su ocultación no borra publicaciones | RF-12 [fase 03](../../phase-03-catalog-offers/spec.md) | La eliminación física solo procede sin productos asociados; la desactivación usa API-022. |
+| Roles de perfil local, nunca claims aportados por cliente | [Constitución § 6](../../../docs/constitution.md) | Se devuelve el contrato único de error. |
 
 ## Comportamiento implementado candidato
 
@@ -42,10 +42,10 @@ Escritor de `categories` del dueño Catalog, validación de nombre/slug/orden ap
 
 | Elemento | Aprobado | Candidato NO aprobado | Falta decidir |
 |---|---|---|---|
-| Entrada | POST Admin JWT válido, rol/estado de perfil local | JSON `name` y eventualmente `order`/`slug` derivados | Campos, longitudes, normalización, slug generado/manual, whitelist y límites. |
-| Persistencia | Colección `categories` del módulo Catalog | ID ObjectId, name normalizado, `isActive`, orden/fechas propuestos por fase 03 | Unicidad (p.ej. nombre/slug), índice justificado, estado inicial y auditoría. |
-| Éxito | Categoría creada por servidor | `201` + DTO candidato | HTTP/DTO, visibilidad inmediata, cache invalidada. |
-| Error | Contrato único `correlationId`, rate limit distribuido fail-closed | `400/401/403/409/429/503` candidatos | Duplicados, perfil ausente, Redis/Mongo caídos, respuesta exacta. |
+| Entrada | POST Admin JWT válido, rol/estado de perfil local | `{ "name": "string", "sortOrder": 0 }` | `name` 1..100, `sortOrder` entero >= 0; no se acepta `id`, `isActive`, roles ni auditoría. |
+| Persistencia | Colección `categories` del módulo Catalog | ObjectId serializado, `name`, `normalizedName`, `isActive=true`, `sortOrder`, UTC | Índice único en `normalizedName`; normalización con trim, espacios colapsados e ignorando mayúsculas. |
+| Éxito | Categoría creada por servidor | `201` + DTO `id/name/isActive/sortOrder/createdAt/updatedAt` | Visible inmediatamente tras invalidar caché de API-019. |
+| Error | Contrato único `correlationId`, rate limit distribuido fail-closed | `400/401/403/409/429/503` | Duplicado: `409`; Redis/Mongo siguen sus políticas de degradación. |
 
 ## Seguridad y validaciones
 
@@ -57,7 +57,7 @@ Aplicar [contratos](../../bloque-1-arquitectura/contratos-transversales/spec.md)
 |---|---|---|---|---|---|---|
 | NEW-01 | Admin validado y categoría válida | POST | Categoría creada y visible según estado aprobado, sin producto asociado automático | RF-12 | Mongo integración por crear | Función confirmada, DTO pendiente |
 | NEW-02 | Buyer o JWT inválido/revocado | POST | Sin escritura; error autorizado | BR-009 | Seguridad por crear | Rol local aprobado |
-| NEW-03 | Nombre/slug duplicado o campos inválidos | POST | Rechazo/resultado según unicidad ratificada, sin carrera/duplicado | RF-12 | Unit/integración por crear | Unicidad/HTTP pendiente |
+| NEW-03 | Nombre normalizado duplicado o campos inválidos | POST | Rechazo `409`/`400`, sin duplicado aun bajo concurrencia | RF-12 | Unit/integración | Admin local |
 | NEW-04 | Redis o Mongo falla después de validar | POST | No se confirma éxito engañoso; cache de API-019 no sirve dato incorrecto | RF-12 | Integración fallos por crear | Fallo parcial pendiente |
 
 ## Trazabilidad RF/RNF/AC/T-AUTH/TASK
@@ -90,4 +90,4 @@ Aplicar [contratos](../../bloque-1-arquitectura/contratos-transversales/spec.md)
 
 ## Criterios de preparación para desarrollo
 
-Alcance: creación Admin de categoría, [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) hasta aprobación Sprint 2. Cierre: rol local, validación/concurrencia, visibilidad en API-019 y pruebas Mongo/Redis aisladas verdes, sin mutar productos.
+Alcance: creación Admin de categoría. Cierre: rol local, validación/concurrencia, visibilidad en API-019 y pruebas Mongo/Redis aisladas verdes, sin mutar productos.

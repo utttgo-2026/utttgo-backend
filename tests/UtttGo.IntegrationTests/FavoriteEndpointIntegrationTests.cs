@@ -1,0 +1,95 @@
+using System.Net;
+using FluentAssertions;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using UTTTGO.Api.Modules.Catalog.Application;
+using UTTTGO.Api.Modules.Favorites.Application;
+using UTTTGO.Api.Modules.Identity.Application;
+using Xunit;
+
+namespace UtttGo.IntegrationTests;
+
+public sealed class FavoriteEndpointIntegrationTests
+{
+    private const string ProductId = "665f1d408b3f2a0012ab34ce";
+
+    [Fact]
+    public async Task GetPutAndDeleteFavoritesUseTheAuthenticatedUser()
+    {
+        var repository = new RepositoryDouble();
+        using var factory = Factory(repository);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", "valid-token");
+
+        using var put = await client.PutAsync($"/api/v1/favorites/{ProductId}", null);
+        using var get = await client.GetAsync("/api/v1/favorites?page=1&pageSize=20");
+        using var delete = await client.DeleteAsync($"/api/v1/favorites/{ProductId}");
+
+        put.StatusCode.Should().Be(HttpStatusCode.OK);
+        get.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await get.Content.ReadAsStringAsync()).Should().Contain(ProductId);
+        delete.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        repository.Has("user-1", ProductId).Should().BeFalse();
+    }
+
+    private static WebApplicationFactory<Program> Factory(RepositoryDouble repository) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IAuthenticatedLocalProfileReader>();
+            services.AddSingleton<IAuthenticatedLocalProfileReader>(new ProfileDouble());
+            services.RemoveAll<IFavoriteRepository>();
+            services.AddSingleton<IFavoriteRepository>(repository);
+            services.RemoveAll<IProductSummaryReader>();
+            services.AddSingleton<IProductSummaryReader>(new ProductReaderDouble());
+            services.RemoveAll<IFavoritesRateLimitGate>();
+            services.AddSingleton<IFavoritesRateLimitGate>(new RateLimitDouble());
+        }));
+
+    private sealed class ProfileDouble : IAuthenticatedLocalProfileReader
+    {
+        public Task<AuthenticatedLocalProfileResult> ReadAsync(string token, CancellationToken cancellationToken) =>
+            Task.FromResult(new AuthenticatedLocalProfileResult(
+                AuthenticatedLocalProfileOutcome.Success,
+                new LocalLoginProfile("user-1", "subject-1", "user@utt.edu.mx", "Active", ["Buyer"])));
+    }
+
+    private sealed class RateLimitDouble : IFavoritesRateLimitGate
+    {
+        public Task<bool> IsAllowedForReadAsync(string userId, CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> IsAllowedForWriteAsync(string userId, CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+
+    private sealed class ProductReaderDouble : IProductSummaryReader
+    {
+        public Task<ProductSummary?> FindSummaryAsync(string productId, CancellationToken cancellationToken) =>
+            Task.FromResult<ProductSummary?>(new ProductSummary(productId, "seller-1", "Product", 20m, 2,
+                ProductAvailability.Active, DateTime.UtcNow));
+    }
+
+    private sealed class RepositoryDouble : IFavoriteRepository
+    {
+        private readonly HashSet<(string UserId, string ProductId)> records = [];
+
+        public bool Has(string userId, string productId) => records.Contains((userId, productId));
+
+        public Task<FavoritePage> ListAsync(string userId, int page, int pageSize,
+            CancellationToken cancellationToken) => Task.FromResult(new FavoritePage(
+            records.Where(record => record.UserId == userId)
+                .Select(record => new FavoriteRecord("favorite", record.UserId, record.ProductId, DateTime.UtcNow))
+                .ToList(), records.LongCount(record => record.UserId == userId)));
+
+        public Task<FavoriteRecord> AddAsync(string userId, string productId,
+            CancellationToken cancellationToken)
+        {
+            records.Add((userId, productId));
+            return Task.FromResult(new FavoriteRecord("favorite", userId, productId, DateTime.UtcNow));
+        }
+
+        public Task RemoveAsync(string userId, string productId, CancellationToken cancellationToken)
+        {
+            records.Remove((userId, productId));
+            return Task.CompletedTask;
+        }
+    }
+}

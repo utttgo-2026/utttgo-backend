@@ -6,7 +6,7 @@ using UTTTGO.Api.Shared.Infrastructure;
 namespace UTTTGO.Api.Modules.Orders.Infrastructure;
 
 public sealed class MongoOrderRepository(MongoStore store) : IOrderRepository, IActiveOrderReader,
-    IDeliveredOrderReader, IOrderChatParticipantReader
+    IDeliveredOrderReader, IOrderChatParticipantReader, IWeeklyOrderMetricsReader
 {
     private IMongoCollection<OrderDocument> Orders =>
         store.Database.GetCollection<OrderDocument>("orders");
@@ -158,6 +158,32 @@ public sealed class MongoOrderRepository(MongoStore store) : IOrderRepository, I
             new FindOneAndUpdateOptions<OrderDocument> { ReturnDocument = ReturnDocument.After },
             cancellationToken);
         return updated is null ? null : ToRecord(updated);
+    }
+
+    public async Task<WeeklyOrderMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,
+        CancellationToken cancellationToken)
+    {
+        var match = new BsonDocument("$match", new BsonDocument { { "createdAt", new BsonDocument {
+            { "$gte", fromUtc }, { "$lt", toUtc } } } });
+        var facet = new BsonDocument("$facet", new BsonDocument {
+            { "summary", new BsonArray { new BsonDocument("$group", new BsonDocument {
+                { "_id", BsonNull.Value }, { "ordersCount", new BsonDocument("$sum", 1) },
+                { "revenue", new BsonDocument("$sum", "$total") } }) } },
+            { "products", new BsonArray { new BsonDocument("$group", new BsonDocument {
+                { "_id", new BsonDocument { { "productId", "$productId" }, { "productName", "$productName" } } },
+                { "quantity", new BsonDocument("$sum", "$quantity") } }),
+                new BsonDocument("$sort", new BsonDocument("quantity", -1)), new BsonDocument("$limit", 10),
+                new BsonDocument("$project", new BsonDocument { { "_id", 0 }, { "productId", "$_id.productId" },
+                    { "productName", "$_id.productName" }, { "quantity", 1 } }) } }
+        });
+        var row = (await Orders.Aggregate<BsonDocument>(new[] { match, facet }).ToListAsync(cancellationToken)).SingleOrDefault();
+        if (row is null) return new(0, 0, []);
+        var summary = row["summary"].AsBsonArray.FirstOrDefault()?.AsBsonDocument;
+        var products = row["products"].AsBsonArray.Select(item => item.AsBsonDocument)
+            .Select(item => new WeeklyOrderProduct(item["productId"].AsString, item["productName"].AsString,
+                item["quantity"].ToInt64())).ToArray();
+        return new(summary?["ordersCount"].ToInt64() ?? 0,
+            summary is null ? 0 : summary["revenue"].ToDecimal(), products);
     }
 
     private static OrderRecord ToRecord(OrderDocument order) =>

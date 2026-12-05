@@ -93,6 +93,10 @@ public sealed class ReviewSecurityTests
             Task.FromResult(new ReviewRatings(null, 0, new Dictionary<int, long>()));
         public Task<ReviewRatings> GetRatingsForProductAsync(string productId, CancellationToken cancellationToken) =>
             Task.FromResult(new ReviewRatings(null, 0, new Dictionary<int, long>()));
+        public Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion, string status,
+            string actorId, DateTime moderatedAt, CancellationToken cancellationToken) => Task.FromResult(new ReviewModerationWriteResult(ReviewModerationWriteOutcome.NotFound));
+        public Task<WeeklyReviewMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,
+            CancellationToken cancellationToken) => Task.FromResult(new WeeklyReviewMetrics(0));
     }
 
     private sealed class SecurityReviewsRateLimitDouble : IReviewsRateLimitGate

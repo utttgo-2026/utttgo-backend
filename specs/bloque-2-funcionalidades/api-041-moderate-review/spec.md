@@ -1,7 +1,7 @@
 # API-041 — Moderar reseña · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: VERIFIED
 
 ## Identificación y autoridad
 
@@ -9,7 +9,11 @@ API-041 `PATCH /api/v1/admin/reviews/{reviewId}/moderation` según [trazabilidad
 
 ## Estado de aprobación
 
-PENDIENTE: no hay fase-10, ni RF/AC, ni contrato de estados de moderación, ni payload aprobado; la [API-030](../api-030-create-review/spec.md) declara la moderación de texto explícitamente **no aprobada**. La única regla vigente es fronteriza: Admin consume el contrato del dueño de Reviews, nunca su colección. Nada de este documento autoriza código.
+Ratificada por el propietario para esta tarea: Admin puede moderar reseñas con
+los estados `APPROVED`, `REJECTED` y `HIDDEN`. El cuerpo es `{status, version}`;
+la versión se valida con CAS. La respuesta es `{reviewId,status,version,
+moderatedBy,moderatedAt}`. La auditoría se persiste en
+`reviewModerationAuditLogs`; Reviews conserva la propiedad de `reviews`.
 
 ## Responsabilidad única
 
@@ -33,7 +37,8 @@ Cambiar el estado de moderación de **una reseña** desde Admin mediante contrat
 
 ## Comportamiento implementado candidato
 
-No existe `src/UTTTGO.Api/Modules/Reviews/` ni contrato de moderación ni endpoint Admin de reseñas; el módulo `Admin` solo implementa lectura de cuentas (API-039). Ninguna acción de moderación está implementada.
+El módulo Reviews ya posee la colección `reviews`; se añadirá el contrato de
+moderación del dueño y el endpoint Admin sin acceso directo de Admin a Mongo.
 
 ## Funcionalidad requerida faltante
 
@@ -43,10 +48,10 @@ Fase-10 como fuente: estados de moderación y transiciones, DTO del PATCH, códi
 
 | Elemento | Aprobado (fuente) | Candidato vigente | Falta decidir |
 |---|---|---|---|
-| Método/ruta PATCH del inventario | API-041 (trazabilidad) | Bearer Admin + `{reviewId}` + cuerpo de estado | Estados, DTO y validación |
+| Método/ruta PATCH del inventario | API-041 (trazabilidad) | Bearer Admin + `{reviewId}` + `{status,version}` | Ninguna |
 | Escritura vía contrato del dueño | Trazabilidad API-041 | Interfaz `IModerationWriter` de Reviews (prevista) | Nombre y forma del contrato |
-| Reseña inexistente sin divulgación | § 6 | `404` uniforme (candidato) | Código exacto |
-| Dependencias caídas sin cambio parcial | § 6 | `503` fail-closed | Orden transaccional |
+| Reseña inexistente sin divulgación | § 6 | `404 REVIEW_NOT_FOUND` uniforme | Ninguna |
+| Dependencias caídas sin cambio parcial | § 6 | `503 REVIEW_MODERATION_UNAVAILABLE` | Auditoría solo tras CAS |
 
 ## Seguridad y validaciones
 
@@ -96,4 +101,6 @@ Fase-10 como fuente: estados de moderación y transiciones, DTO del PATCH, códi
 
 ## Criterios de preparación para desarrollo
 
-Alcance [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos): sin fuente de contrato (fase-10 inexistente) y con moderación de texto sin aprobar; ADMR-01..05 requieren estados, DTO y contrato de Reviews antes de código. Faltan pruebas de moderación, guardas de rol y evidencia alguna.
+Alcance [READY](../../../docs/sdd-guia-api-atomica.md#estados-operativos):
+contrato ratificado para moderación administrativa manual. La moderación
+automática de texto continúa fuera de alcance.

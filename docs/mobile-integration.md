@@ -20,9 +20,9 @@
   configurar DNS (costo AWS $0, DEC-018).
 - El certificado TLS es de **Let's Encrypt**, emitido y renovado
   automáticamente en la instancia con Certbot (desafío `webroot`).
-- El hostname por HTTP redirige a HTTPS (`301`). La IP desnuda
-  (`http://3.129.142.54`) sigue sirviendo **solo HTTP**: la app móvil debe usar
-  siempre la base HTTPS de la tabla (RNF-05: HTTPS en todos los entornos).
+- El hostname por HTTP redirige a HTTPS (`301`). La IP desnuda no es una base
+  valida para el cliente: el certificado corresponde al hostname y el API no
+  deja una ruta HTTP operativa (RNF-05: HTTPS en todos los entornos).
 - `GET /openapi/v1.json` y la UI en `GET /openapi` son endpoints
   **operacionales de documentación**, igual que `GET /health`; no son fichas
   funcionales del inventario.

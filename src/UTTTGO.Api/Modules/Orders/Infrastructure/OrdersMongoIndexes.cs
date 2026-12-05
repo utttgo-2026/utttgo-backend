@@ -49,9 +49,10 @@ public sealed class OrdersMongoIndexes(MongoStore store, IOptions<MongoOptions> 
                     new CreateIndexOptions<OrderAuditLogDocument> { Name = "actorUserId_occurredAt_desc" })
             ], cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("MongoDB index creation failed; API startup will continue.");
+            logger.LogCritical(ex, "MongoDB Orders index initialization failed.");
+            throw new InvalidOperationException("MongoDB Orders index initialization failed.", ex);
         }
     }
 

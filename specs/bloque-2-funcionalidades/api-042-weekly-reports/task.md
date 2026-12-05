@@ -1,6 +1,6 @@
 # API-042 — Reportes semanales administrativos · task
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,16 +8,16 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Tareas ejecutables sin cambiar contrato
 
-Ninguna técnica READY: el alcance de métricas, la ventana de semana y la autorización de reportes siguen por definir.
+DEV-API042-01 está cerrada por la ratificación del propietario: ventana móvil UTC de siete días, métricas y rol Admin quedan definidos en `spec.md`.
 
 ## Tareas bloqueadas hasta decisión y gates SDD
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción exacta; resultado esperado; prueba/comando y evidencia | Estado |
 |---|---|---|---|
-| DEV-API042-01 · DOCUMENTAL definir alcance del reporte | API-042, RPTW-01/03/05; `spec.md`, `plan.md`, `task.md` | Tras fuente aprobada: fijar catálogo de métricas, unidades, ventana horaria, parámetros de semana y códigos de error, agregando sin PII. **Hecho**: acta identificable y `python scripts/validate-sdd-atomic.py specs/bloque-2-funcionalidades/api-042-weekly-reports` sin errores. | BLOCKED |
-| DEV-API042-02 · IMPLEMENTACION contratos de métricas y servicio | API-042, RPTW-01/04/05; `src/UTTTGO.Api/Modules/Orders/…`, `src/UTTTGO.Api/Modules/Reviews/…`, `src/UTTTGO.Api/Modules/Sellers/…`, `src/UTTTGO.Api/Modules/Admin/Application/WeeklyReportService.cs` | Depende de DEV-API042-01: cada dueño publica su interfaz de métricas; Admin agrega sin colecciones cruzadas ni parciales incompletos. **Hecho**: `WeeklyReportTests.cs` cubre agregación y degradación con build Release verde. | BLOCKED |
-| DEV-API042-03 · IMPLEMENTACION autorización y sin-PII | API-042, RPTW-02/05; `src/UTTTGO.Api/Modules/Admin/Controllers/AdminWeeklyReportController.cs`, `src/UTTTGO.Api/Program.cs` | Depende de DEV-API042-02: rol local `Admin`, tasa distribuida y respuesta con solo agregados; middleware intacto. **Hecho**: `WeeklyReportEndpointTests.cs` cubre `200`/`403` y búsqueda de PII con build Release verde. | BLOCKED |
-| DEV-API042-04 · QA_TECNICA escenarios y fallos | API-042, RPTW-01..05; `tests/UtttGo.UnitTests/WeeklyReportTests.cs`, `tests/UtttGo.IntegrationTests/WeeklyReportEndpointTests.cs`, `tests/UtttGo.SecurityTests/WeeklyReportSecurityTests.cs` | Depende de DEV-API042-02/03: JWT revocado, semana inválida, Redis/Mongo caídos, rate limit y ausencia de PII. **Hecho**: evidencia fechada de build, formato y tres suites en verde sin usar producción. | BLOCKED |
+| DEV-API042-01 · DOCUMENTAL definir alcance del reporte | API-042, RPTW-01/03/05 | Ventana `[now-7d,now)` UTC; pedidos, ingresos, top productos y reseñas nuevas; sin query ni PII. **Hecho**: `spec.md` actualizado y validado 2026-12-02. | DONE |
+| DEV-API042-02 · IMPLEMENTACION contratos de métricas y servicio | API-042, RPTW-01/04/05; `src/UTTTGO.Api/Modules/Orders/…`, `src/UTTTGO.Api/Modules/Reviews/…`, `src/UTTTGO.Api/Modules/Admin/Application/WeeklyReportService.cs` | Contratos aggregate-only; Mongo usa pipelines server-side y Admin no accede colecciones dueñas. **Hecho**: unitarias e integración verdes 2026-12-02. | DONE |
+| DEV-API042-03 · IMPLEMENTACION autorización y sin-PII | API-042, RPTW-02/05; `src/UTTTGO.Api/Modules/Admin/Controllers/AdminWeeklyReportController.cs`, `src/UTTTGO.Api/Program.cs` | Rol local Admin, rate limit distribuido y respuesta agregada sin PII. **Hecho**: seguridad y OpenAPI verdes 2026-12-02. | DONE |
+| DEV-API042-04 · QA_TECNICA escenarios y fallos | API-042, RPTW-01..05; `tests/UtttGo.UnitTests/AdminModerationAndReportTests.cs`, `tests/UtttGo.IntegrationTests/AdminModerationReportEndpointTests.cs`, `tests/UtttGo.SecurityTests/AdminModerationReportSecurityTests.cs` | Pruebas de agregación, Admin-only, rate limit, dependencia caída y ausencia de PII. **Hecho**: suites Release 437/324/198 y OpenAPI 2026-12-02. | DONE |
 
 ## Guía de ejecución con OpenCode
 
@@ -27,7 +27,7 @@ Leer [constitución](../../../docs/constitution.md), [spec](spec.md), [plan](pla
 
 | ID | Tipo | Estado | Cambio técnico | Autorización | Dependencias | Evidencia de cierre |
 |---|---|---|---|---|---|---|
-| DEV-API042-01 | DOCUMENTAL | BLOCKED | NO | Pendiente: catálogo de métricas y ventana de semana | - | PENDIENTE |
-| DEV-API042-02 | IMPLEMENTACION | BLOCKED | SI | Pendiente: contratos de métricas de los módulos dueños | DEV-API042-01 | PENDIENTE |
-| DEV-API042-03 | IMPLEMENTACION | BLOCKED | SI | Pendiente: política de autorización de reportes | DEV-API042-02 | PENDIENTE |
-| DEV-API042-04 | QA_TECNICA | BLOCKED | SI | Pendiente: entorno aislado y alcance ratificado | DEV-API042-02/03 | PENDIENTE |
+| DEV-API042-01 | DOCUMENTAL | DONE | NO | Métricas, ventana UTC móvil y autorización ratificadas | - | 2026-12-02 [spec](spec.md) resultado validado |
+| DEV-API042-02 | IMPLEMENTACION | DONE | SI | Contratos Orders/Reviews y agregación Mongo implementados | DEV-API042-01 | 2026-12-02 [pruebas](../../../tests/UtttGo.IntegrationTests/AdminModerationReportEndpointTests.cs) resultado verde |
+| DEV-API042-03 | IMPLEMENTACION | DONE | SI | Admin-only, rate limit y respuesta sin PII | DEV-API042-02 | 2026-12-02 [seguridad](../../../tests/UtttGo.SecurityTests/AdminModerationReportSecurityTests.cs) resultado verde |
+| DEV-API042-04 | QA_TECNICA | DONE | SI | Escenarios funcionales, seguridad y OpenAPI | DEV-API042-02/03 | 2026-12-02 [evidencia](../../../docs/evaluation/test-results.md) resultado verde |

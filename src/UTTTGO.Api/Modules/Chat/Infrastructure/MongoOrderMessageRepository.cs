@@ -55,12 +55,20 @@ public sealed class ChatMongoIndexes(MongoStore store, IOptions<MongoOptions> op
                 new CreateIndexModel<OrderMessageDocument>(Builders<OrderMessageDocument>.IndexKeys
                     .Ascending(x => x.OrderId).Ascending(x => x.CreatedAt).Ascending(x => x.Id)),
                 new CreateIndexModel<OrderMessageDocument>(Builders<OrderMessageDocument>.IndexKeys
-                    .Ascending(x => x.OrderId).Ascending(x => x.AuthorId).Ascending(x => x.IdempotencyKey),
-                    new CreateIndexOptions { Unique = true })], cancellationToken: ct);
+                     .Ascending(x => x.OrderId).Ascending(x => x.AuthorId).Ascending(x => x.IdempotencyKey),
+                     new CreateIndexOptions { Unique = true, Name = "orderId_authorId_idempotencyKey_unique" }),
+                new CreateIndexModel<OrderMessageDocument>(Builders<OrderMessageDocument>.IndexKeys
+                    .Ascending(x => x.CreatedAt),
+                    new CreateIndexOptions<OrderMessageDocument>
+                    {
+                        Name = "createdAt_ttl_3d",
+                        ExpireAfter = TimeSpan.FromSeconds(259200)
+                    })], cancellationToken: ct);
         }
-        catch (Exception) when (!ct.IsCancellationRequested)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning("Chat MongoDB index creation failed; API startup will continue.");
+            logger.LogCritical(ex, "MongoDB Chat index initialization failed.");
+            throw new InvalidOperationException("MongoDB Chat index initialization failed.", ex);
         }
     }
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;

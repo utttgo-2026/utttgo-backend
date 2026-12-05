@@ -21,12 +21,15 @@ public sealed class ReviewsMongoIndexes(MongoStore store, IOptions<MongoOptions>
                     .Descending(item => item.CreatedAt).Ascending(item => item.Id),
                     new CreateIndexOptions<ReviewDocument> { Name = "sellerId_createdAt_id" }),
                 new CreateIndexModel<ReviewDocument>(keys.Ascending(item => item.ProductId),
-                    new CreateIndexOptions<ReviewDocument> { Name = "productId" })
+                    new CreateIndexOptions<ReviewDocument> { Name = "productId" }),
+                new CreateIndexModel<ReviewDocument>(keys.Ascending(item => item.CreatedAt),
+                    new CreateIndexOptions<ReviewDocument> { Name = "createdAt" })
             ], cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("MongoDB review index creation failed; API startup will continue.");
+            logger.LogCritical(ex, "MongoDB Reviews index initialization failed.");
+            throw new InvalidOperationException("MongoDB Reviews index initialization failed.", ex);
         }
     }
 

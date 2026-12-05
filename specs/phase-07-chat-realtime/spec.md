@@ -1,6 +1,6 @@
 # spec.md — Historial temporal de chat por pedido · Backend UTTT-GO
 > Fase `phase-07-chat-realtime` · Versión 0.2 · **Aprobada para API-037/API-038** · 2026-11-25.
-> Deriva de `docs/constitution.md` v2.6, BR-012 y DEC-005. Esta aprobación cubre las dos rutas REST de esta entrega; SignalR, notificaciones y la purga programada quedan fuera.
+> Deriva de `docs/constitution.md` v2.6, BR-012 y DEC-005. Esta aprobación cubre las dos rutas REST y la retención TTL de esta entrega; SignalR y notificaciones quedan fuera.
 
 ## Decisión funcional confirmada
 
@@ -23,11 +23,11 @@ No introducir rutas adicionales ni compartir secretos o mensajes por notificacio
 - Un usuario que no sea comprador o vendedor asignado recibe `404 ORDER_NOT_FOUND`, sin revelar la existencia del pedido.
 - Los estados terminales `Delivered`, `Rejected` y `CancelledByBuyer` rechazan envíos con `409 ORDER_CHAT_CLOSED`; la lectura permanece disponible mientras exista historial no purgado.
 - Los mensajes se almacenan en MongoDB en `orderMessages`; Chat consume la participación/estado mediante Orders y no lee su colección.
-- La purga posterior se coordina con `completedAt` y debe eliminar el historial dentro de tres días UTC; el mecanismo programado queda como tarea posterior.
+- La purga se realiza con el índice TTL `createdAt_ttl_3d` sobre `orderMessages.createdAt`, con `expireAfterSeconds = 259200`. MongoDB ejecuta la eliminación mediante su monitor TTL, que corre aproximadamente cada 60 segundos; por eso la purga ocurre dentro de la ventana de tres días más la latencia normal del monitor.
 
 ## Pendientes técnicos posteriores a esta entrega
 
-1. Implementar y verificar el job de purga con `completedAt`, reloj UTC, reintentos y evidencia de ausencia de contenido residual.
+1. Verificar la purga TTL en un entorno MongoDB controlado si se requiere evidencia de eliminación física; el contrato no depende de un job de aplicación ni de `completedAt`.
 2. Resolver coordinación de eliminación de cuenta con historial compartido conforme a DEC-003; no inventar una excepción a BR-011.
 3. Diseñar SignalR con backplane Redis y cualquier notificación FCM en una ficha posterior aprobada.
 
@@ -35,9 +35,9 @@ No introducir rutas adicionales ni compartir secretos o mensajes por notificacio
 
 - Participante autorizado lee y envía mientras el pedido está en curso; tercero recibe `404`.
 - No se pierden mensajes requeridos durante un pedido activo por reinicio/múltiples instancias.
-- La purga elimina el historial dentro de los tres días desde el evento aprobado; prueba con reloj controlado y fallo/reintento; el historial ya eliminado no reaparece en API-037, SignalR o cachés.
+- El índice TTL declara `createdAt` y `expireAfterSeconds=259200`; la prueba de integración verifica la definición real del índice en MongoDB. El historial eliminado no reaparece en API-037 ni en cachés.
 - Cancelación/rechazo, si aplica, sigue la política aprobada para cierre de pedido; eliminación de cuenta respeta DEC-003.
 
-**Gate:** API-037/API-038 y la fase REST quedan aprobadas para esta implementación con los límites anteriores. La purga, SignalR y notificaciones requieren tareas y aprobación separadas.
+**Gate:** API-037/API-038 y la retención TTL quedan aprobadas para esta implementación con los límites anteriores. SignalR y notificaciones requieren tareas y aprobación separadas.
 
 Build Release, `dotnet format --verify-no-changes` y las suites Unit/Integration/Security se ejecutaron con Docker activo el 2026-11-25: 409/308/172 pruebas superadas. Las pruebas no sustituyen evidencia de la purga, SignalR o FCM, que están fuera de esta entrega.

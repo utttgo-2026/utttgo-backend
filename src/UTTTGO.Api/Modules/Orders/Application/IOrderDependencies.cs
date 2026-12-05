@@ -32,6 +32,13 @@ public interface IOrderChatParticipantReader
 {
     Task<OrderChatSnapshot?> FindForChatAsync(string orderId, CancellationToken cancellationToken);
 }
+public interface IWeeklyOrderMetricsReader
+{
+    Task<WeeklyOrderMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,
+        CancellationToken cancellationToken);
+}
+public sealed record WeeklyOrderProduct(string ProductId, string ProductName, long Quantity);
+public sealed record WeeklyOrderMetrics(long OrdersCount, decimal Revenue, IReadOnlyList<WeeklyOrderProduct> TopProducts);
 
 public sealed record OrderChatSnapshot(string OrderId, string BuyerUserId, string SellerId, string Status);
 

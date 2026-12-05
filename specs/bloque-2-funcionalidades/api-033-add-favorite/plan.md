@@ -1,6 +1,6 @@
 # API-033 — Marcar producto favorito · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,7 +8,8 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Arquitectura existente
 
-No hay Favorites ni Catalog Sprint 2 ni tests relacionados. Compartir documento/escritor de API-032/034 cuando existan; no crear un repositorio para `products` aquí.
+Favorites comparte documento/escritor con API-032/034 y consume el lector de
+resumen de Catalog; no crea un repositorio para `products`.
 
 ## Componentes involucrados
 
@@ -36,7 +37,8 @@ JWT/blacklist y rate limit Redis → validar productId → leer estado visible e
 
 ## Orden de implementación
 
-DEV-API033-01 contrato/elegibilidad; DEV-API033-02 API/servicio; DEV-API033-03 persistencia única; DEV-API033-04 carrera y seguridad. Reusar repositorio si API-032/034 se adelantaron.
+DEV-API033-01 contrato/elegibilidad; DEV-API033-02 API/servicio;
+DEV-API033-03 persistencia única; DEV-API033-04 carrera y seguridad.
 
 ## Dependencias y bloqueos
 

@@ -1,0 +1,57 @@
+env:
+  contexts:
+    - name: api
+      urls:
+        - http://127.0.0.1:8080
+      includePaths:
+        - http://127\.0\.0\.1:8080/api/v1/.*
+        - http://127\.0\.0\.1:8080/health
+      excludePaths:
+        - http://127\.0\.0\.1:8080/openapi.*
+        - http://127\.0\.0\.1:8080/swagger.*
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    continueOnFailure: true
+    progressToStdout: true
+    maxDuration: 300
+
+jobs:
+  - type: openapi
+    parameters:
+      apiUrl: http://127.0.0.1:8080/openapi/v1.json
+      context: api
+      targetUrl: http://127.0.0.1:8080
+      maxMessages: 80
+
+  - type: activeScan
+    parameters:
+      context: api
+      maxScanDurationInMins: 2
+      maxRuleDurationInMins: 1
+      threadPerHost: 2
+      maxAlertsPerRule: 10
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 60
+
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-api.json
+      reportTitle: UTTT-GO API DAST
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-api.html
+      reportTitle: UTTT-GO API DAST
+
+  - type: exitStatus
+    parameters:
+      errorLevel: High
+      okExitValue: 0
+      errorExitValue: 1

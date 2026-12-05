@@ -1,7 +1,7 @@
 # =============================================================================
 # UTTT-GO Backend — main.tf (AWS Free Tier, constitución v2.6 / DEC-018/020/021)
 # Alcance: una EC2 t3.micro + EIP, SG 80/443 (22 cerrado), S3 privado con CORS
-# estricto, Instance Profile con CloudWatch Logs y SSM, log group y Budget $0.
+# estricto, Instance Profile con CloudWatch Logs y SSM, log group, alarms/SNS y Budget $0.
 # Sin ALB/ASG/ElastiCache/RDS a propósito. Sin secretos en este código.
 # =============================================================================
 
@@ -19,9 +19,9 @@ terraform {
     }
   }
 
-  # MVP: estado local excluido por .gitignore. Backend remoto (S3 + DynamoDB)
-  # es refactor obligatorio antes de producción (constitution.md § 9).
-  # backend "s3" {}
+  # Bucket, key, region, DynamoDB table and encryption are supplied with
+  # -backend-config. No environment-specific or sensitive values belong here.
+  backend "s3" {}
 }
 
 provider "aws" {
@@ -63,6 +63,8 @@ data "aws_ami" "ubuntu_2404" {
 data "aws_vpc" "default" {
   default = true
 }
+
+data "aws_caller_identity" "current" {}
 
 # -----------------------------------------------------------------------------
 # Network: security group restricted to HTTP/HTTPS.
@@ -202,10 +204,98 @@ resource "aws_iam_role_policy" "rekognition_moderation" {
   })
 }
 
+# -----------------------------------------------------------------------------
+# GitHub Actions OIDC deployment role.
+# The legacy IAM user below remains managed until OIDC is validated in
+# production; the workflow no longer uses its access keys.
+# -----------------------------------------------------------------------------
+
+resource "aws_iam_openid_connect_provider" "github_actions" {
+  url             = "https://token.actions.githubusercontent.com"
+  client_id_list  = ["sts.amazonaws.com"]
+  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+}
+
+resource "aws_iam_role" "github_actions_deploy" {
+  name = "${var.project_name}-${var.environment}-github-actions-oidc"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = {
+        Federated = aws_iam_openid_connect_provider.github_actions.arn
+      }
+      Action = "sts:AssumeRoleWithWebIdentity"
+      Condition = {
+        StringEquals = {
+          "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+        }
+        StringLike = {
+          "token.actions.githubusercontent.com:sub" = [
+            "repo:${var.github_repository}:ref:refs/heads/${var.github_branch}",
+            "repo:${var.github_repository}:environment:${var.github_environment}"
+          ]
+        }
+      }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "github_actions_deploy" {
+  name = "ssm-deploy-oidc"
+  role = aws_iam_role.github_actions_deploy.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["ssm:SendCommand"]
+        Resource = "arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["ssm:SendCommand"]
+        Resource = "arn:aws:ec2:${var.aws_region}:${data.aws_caller_identity.current.account_id}:instance/*"
+        Condition = {
+          StringEquals = {
+            "ssm:resourceTag/Project"     = var.project_name
+            "ssm:resourceTag/Environment" = var.environment
+          }
+        }
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["ssm:GetCommandInvocation"]
+        Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:command/*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["ec2:DescribeInstances"]
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:DescribeLogStreams",
+          "logs:FilterLogEvents",
+          "logs:GetLogEvents"
+        ]
+        Resource = [
+          aws_cloudwatch_log_group.app.arn,
+          "${aws_cloudwatch_log_group.app.arn}:*"
+        ]
+      }
+    ]
+  })
+}
+
 # Publicacion de logs: el driver `awslogs` de Docker escribe directamente en
 # CloudWatch Logs usando el Instance Profile (IMDSv2). La politica anterior
 # `cloudwatch-logs` cubre CreateLogStream y PutLogEvents; el driver no necesita
-# el agente de CloudWatch instalado en la instancia (DEC-021).
+# el agente de CloudWatch instalado en la instancia (DEC-021). Las métricas de
+# memoria/disco del agente quedan pendientes hasta instalarlo y configurarlo.
 resource "aws_iam_role_policy_attachment" "ssm" {
   count      = var.enable_ssm ? 1 : 0
   role       = aws_iam_role.ec2.name
@@ -218,18 +308,13 @@ resource "aws_iam_instance_profile" "ec2" {
 }
 
 # -----------------------------------------------------------------------------
-# Credenciales de despliegue para CI (DEC-020).
-# El SCP de la organizacion deniega `iam:CreateOpenIDConnectProvider`, por lo que
-# GitHub Actions NO puede autenticarse en AWS por OIDC en esta cuenta. La
-# alternativa admitida es un usuario IAM dedicado de privilegio minimo con una
-# clave de acceso que vive en los secretos del repositorio
-# (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY), NO en Terraform ni en el estado.
-#
-# La clave se crea a mano (ver infra/terraform/README.md) para que el secreto
-# nunca pase por el estado de Terraform ni por un artefacto.
+# Fallback legacy de despliegue para CI (DEC-020, pendiente de retiro).
+# El usuario IAM y su política se conservan para rollback hasta validar OIDC en
+# producción. CD-1 ya no usa sus access keys.
 # -----------------------------------------------------------------------------
 
 resource "aws_iam_user" "github_deploy" {
+  # LEGACY FALLBACK: eliminar después de validar OIDC en producción.
   name = "${var.project_name}-${var.environment}-github-actions-deploy"
   path = "/ci/"
 
@@ -239,6 +324,7 @@ resource "aws_iam_user" "github_deploy" {
 }
 
 resource "aws_iam_user_policy" "github_deploy" {
+  # LEGACY FALLBACK: eliminar junto con el usuario al cerrar el gate OIDC.
   name = "ssm-deploy"
   user = aws_iam_user.github_deploy.name
 
@@ -564,9 +650,19 @@ output "budget_name" {
   value       = aws_budgets_budget.zero_cost_guard.name
 }
 
+output "alerts_topic_arn" {
+  description = "SNS topic ARN for CloudWatch operational alerts."
+  value       = aws_sns_topic.alerts.arn
+}
+
 output "github_deploy_user" {
-  description = "Usuario IAM de privilegio minimo que CD-1 usa para desplegar por SSM (la clave vive en los secretos del repositorio)."
+  description = "Usuario IAM legacy conservado para rollback hasta validar OIDC."
   value       = aws_iam_user.github_deploy.name
+}
+
+output "github_actions_oidc_role_arn" {
+  description = "Role ARN configured for GitHub Actions OIDC deployment."
+  value       = aws_iam_role.github_actions_deploy.arn
 }
 
 output "ssm_document_names" {

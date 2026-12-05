@@ -46,9 +46,10 @@ public sealed class CatalogMongoIndexes(MongoStore store, IOptions<MongoOptions>
                     new CreateIndexOptions<CategoryDocument> { Name = "normalizedName_unique", Unique = true })
             ], cancellationToken);
         }
-        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogWarning("MongoDB index creation failed; API startup will continue.");
+            logger.LogCritical(ex, "MongoDB Catalog index initialization failed.");
+            throw new InvalidOperationException("MongoDB Catalog index initialization failed.", ex);
         }
     }
 

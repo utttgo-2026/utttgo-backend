@@ -16,6 +16,14 @@ public interface IProductRepository
         string status, CancellationToken cancellationToken);
 }
 
+public interface IProductSummaryReader
+{
+    Task<ProductSummary?> FindSummaryAsync(string productId, CancellationToken cancellationToken);
+}
+
+public sealed record ProductSummary(string ProductId, string SellerId, string Name, decimal Price,
+    int Stock, string Status, DateTime UpdatedAt);
+
 // Identity requests only this owner operation; it must not depend on the full product repository.
 public interface IAccountDeletionCatalog
 {
@@ -33,7 +41,16 @@ public interface ICategoryRepository
     Task<CategoryRecord?> FindByIdAsync(string categoryId, CancellationToken cancellationToken);
     Task<IReadOnlyList<CategoryRecord>> ListActiveAsync(CancellationToken cancellationToken);
     Task<CategoryPage> ListAsync(int page, int pageSize, CancellationToken cancellationToken);
+    Task<CategoryWriteResult> CreateAsync(string name, string normalizedName, int sortOrder, CancellationToken cancellationToken);
+    Task<CategoryWriteResult> UpdateAsync(string categoryId, string? name, string? normalizedName, int? sortOrder,
+        bool? isActive, CancellationToken cancellationToken);
+    Task<CategoryDeleteResult> DeleteIfUnusedAsync(string categoryId, CancellationToken cancellationToken);
 }
+
+public enum CategoryWriteOutcome { Created, Updated, Missing, Duplicate }
+public sealed record CategoryWriteResult(CategoryWriteOutcome Outcome, CategoryRecord? Category = null);
+public enum CategoryDeleteOutcome { Deleted, Missing, HasProducts }
+public sealed record CategoryDeleteResult(CategoryDeleteOutcome Outcome);
 
 public sealed record ProductRecord(string ProductId, string SellerId, string Name, string Description,
     IReadOnlyList<string> Ingredients, string CategoryId, decimal Price, int Stock, string Status,
@@ -52,7 +69,8 @@ public enum ProductUpdateOutcome { Updated, Missing, Conflict }
 
 public sealed record ProductUpdateResult(ProductUpdateOutcome Outcome, ProductRecord? Product = null);
 
-public sealed record CategoryRecord(string CategoryId, string Name, bool IsActive, int SortOrder);
+public sealed record CategoryRecord(string CategoryId, string Name, bool IsActive, int SortOrder,
+    DateTime CreatedAt = default, DateTime UpdatedAt = default);
 
 public sealed record CategoryPage(IReadOnlyList<CategoryRecord> Items, long Total);
 
@@ -61,6 +79,11 @@ public interface ICatalogRateLimitGate
 {
     Task<bool> IsAllowedForPublicReadAsync(CancellationToken cancellationToken);
     Task<bool> IsAllowedForWriteAsync(string sellerId, CancellationToken cancellationToken);
+}
+
+public interface IAdminCategoryRateLimitGate
+{
+    Task<bool> IsAllowedAsync(string adminId, CancellationToken cancellationToken);
 }
 
 public interface ICatalogCache

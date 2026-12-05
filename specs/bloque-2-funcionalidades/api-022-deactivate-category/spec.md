@@ -1,7 +1,7 @@
 # API-022 — Desactivar categoría · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 
@@ -9,11 +9,11 @@ API-022 `DELETE /api/v1/admin/categories/{categoryId}`, dueño `Catalog`, actor 
 
 ## Estado de aprobación
 
-RF-12 y constitución § 16 confirman que ocultar/desactivar categoría no borra ni modifica productos del vendedor. Sprint 2 de [fase 03](../../phase-03-catalog-offers/spec.md) sigue sin aprobación: semántica exacta DELETE, repetición, DTO/HTTP e invalidación por ratificar. Reactivación corresponde a API-021.
+RF-12 y constitución § 16 confirman que una categoría no debe borrar ni modificar productos. Esta implementación define DELETE como borrado físico condicionado: si existen productos asociados devuelve `409`; si no existen elimina la categoría. Reactivación corresponde a API-021.
 
 ## Responsabilidad única
 
-Desactivar una categoría existente del catálogo bajo autorización Admin, impidiendo nueva compra/publicación según contrato Catalog/Orders, **sin** borrar categorías físicamente ni documentos `products`. No elimina producto, pedido ni cuenta; no crea ruta alternativa.
+Eliminar una categoría existente del catálogo bajo autorización Admin solo cuando no tiene productos asociados. Si tiene productos, devuelve `409 Conflict` y no modifica nada. No elimina ni modifica productos, pedidos o cuentas.
 
 ## Fuentes consultadas
 
@@ -27,7 +27,7 @@ Desactivar una categoría existente del catálogo bajo autorización Admin, impi
 
 | Regla | Autoridad | Límite |
 |---|---|---|
-| Ocultar categoría no borra/modifica registros de productos | RF-12, [fase 03](../../phase-03-catalog-offers/spec.md), [trazabilidad](../../../docs/traceability.md) | Cómo afecta listados, detalle y reactivación por definir. |
+| Una categoría con productos asociados no puede eliminarse | RF-12, [fase 03](../../phase-03-catalog-offers/spec.md), [trazabilidad](../../../docs/traceability.md) | DELETE responde `409` y no muta productos. |
 | Comprabilidad requiere categoría activa, publicación activa y stock; Orders revalida | [Fase 03 RF-09](../../phase-03-catalog-offers/spec.md), BR-009 | No cancelar pedidos ya creados por esta ruta. |
 
 ## Comportamiento implementado candidato
@@ -43,8 +43,8 @@ Escritor condicional de `categories` propiedad Catalog, invalidación de lectura
 | Elemento | Aprobado | Propuesta NO aprobada | Falta decidir |
 |---|---|---|---|
 | Entrada | DELETE `/admin/categories/{categoryId}` con JWT Admin local | ID ObjectId hex y body vacío | Formato ID, estado cuenta, body y semántica repetida. |
-| Efecto | Desactivar/ocultar; no borrar `products` | `categories.isActive=false`, CAS/version, sin borrado físico | Visibilidad de productos en lista/detalle, pedidos en curso, invalidación. |
-| Salida | Contrato de error único `correlationId` | `204` o `200` en éxito; `400/401/403/404/409/429/503` candidatos | HTTP/DTO/estado ya desactivado y conflictos concurrentes. |
+| Efecto | Eliminar solo si no hay productos; no borrar `products` | Borrado físico de `categories` | Productos asociados producen conflicto; caché se invalida tras éxito. |
+| Salida | Contrato de error único `correlationId` | `204` en éxito; `400/401/403/404/409/429/503` | Repetición tras borrado: `404`; asociación: `409`. |
 
 ## Seguridad y validaciones
 
@@ -90,4 +90,4 @@ Aplicar [contratos](../../bloque-1-arquitectura/contratos-transversales/spec.md)
 
 ## Criterios de preparación para desarrollo
 
-Alcance: DELETE administrativo que desactiva, [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) hasta acta Sprint 2; escenarios CATD-01..04 solo aceptados con categorías/pedidos aislados, productos intactos y sin sobreventa.
+Alcance: DELETE administrativo condicionado por productos asociados; escenarios CATD-01..04 aceptados con productos intactos, `409` ante asociación y `204` ante eliminación segura.

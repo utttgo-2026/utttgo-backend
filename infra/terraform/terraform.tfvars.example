@@ -17,4 +17,8 @@ images_bucket_suffix   = null             # null = random suffix for global uniq
 bucket_force_destroy   = true             # set false before prod
 allowed_origins        = []               # native Expo client needs no browser CORS
 budget_alert_email     = "replace-with-institutional-email@uttt.edu.mx" # set your real email locally
+alert_email             = "replace-with-alert-email@example.com"          # confirm the SNS subscription from this inbox
 budget_limit_usd       = 1
+github_repository      = "utttgo-2026/utttgo-backend"
+github_branch          = "main"
+github_environment     = "production"

@@ -6,7 +6,7 @@ Subecommands:
   mutation    → leer mutation-summary.json y umbral.
   dockle      → leer dockle-summary.json.
   dast        → leer dast-summary.json.
-  restler     → leer restler-summary.json.
+  fuzz        → leer fuzz-summary.json.
   report      → generar Hardening Report markdown + step summary.
 """
 
@@ -195,12 +195,15 @@ def cmd_dast(args):
     print(json.dumps(out, indent=2))
 
 
-def cmd_restler(args):
-    evidence = _read_evidence("restler")
-    bug_buckets = evidence.get("bug_buckets", 0)
-    stats = evidence.get("stats", {})
-    out = {"bug_buckets": bug_buckets, "stats": stats}
-    out_path = Path("ci-evidence/restler-summary.json")
+def cmd_fuzz(args):
+    evidence = _read_evidence("fuzz")
+    out = {
+        "tool": evidence.get("tool", "schemathesis"),
+        "max_examples": evidence.get("max_examples", 50),
+        "exit_code": evidence.get("exit_code", 1),
+        "server_errors": evidence.get("server_errors", 0),
+    }
+    out_path = Path("ci-evidence/fuzz-summary.json")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(out, indent=2))
@@ -282,10 +285,10 @@ def cmd_report(args):
             summary_parts.append(f"DAST: alertas High={high} Critical={critical} → {status}")
             rows.append(f"| {job} | DAST | {high+critical} | {result} | High={high} Critical={critical} | umbral: High/Critical bloquea | ci-evidence/dast-summary.json |")
         elif job == "fuzz":
-            buckets = data.get("bug_buckets", 0)
-            status = "bloqueante" if buckets > 0 else "informativo"
-            summary_parts.append(f"Fuzz (RESTler): buckets={buckets} → {status}")
-            rows.append(f"| {job} | Fuzz | {buckets} | {result} | buckets={buckets} | umbral: >0 bloquea | ci-evidence/restler-summary.json |")
+            errors = data.get("server_errors", 0)
+            status = "bloqueante" if errors > 0 else "ok"
+            summary_parts.append(f"Fuzz (Schemathesis): HTTP 5xx={errors} → {status}")
+            rows.append(f"| {job} | Schemathesis | {data.get('max_examples', 50)} | {result} | HTTP 5xx={errors} | umbral: 0 bloquea | ci-evidence/fuzz-summary.json |")
 
     # Build markdown report
     report_md = "---\ntitle: Hardening Report\n---\n## Quality Gate Report\n\n"
@@ -328,8 +331,8 @@ def main():
     p_dast = subparsers.add_parser("dast", help="Process DAST summary")
     p_dast.set_defaults(func=cmd_dast)
 
-    p_restler = subparsers.add_parser("restler", help="Process RESTler summary")
-    p_restler.set_defaults(func=cmd_restler)
+    p_fuzz = subparsers.add_parser("fuzz", help="Process Schemathesis fuzz summary")
+    p_fuzz.set_defaults(func=cmd_fuzz)
 
     p_report = subparsers.add_parser("report", help="Generate Hardening Report and step summary")
     p_report.add_argument("--outdir", help="Directorio donde se encuentran los artefactos (por defecto: ci-evidence)")

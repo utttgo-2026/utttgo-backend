@@ -10,7 +10,7 @@ credenciales.
 | DEC-001 | Compra directa individual; no existe carrito. | Resuelta |
 | DEC-002 | El vendedor se autoactiva al completar su perfil de negocio. | Resuelta |
 | DEC-003 | API-005: baja lógica `Deleted`, anonimización de perfil, `deletedUserRef` UUID aleatorio, bloqueo por pedidos activos, productos de vendedor no disponibles, outbox de purga Media/S3, revocación Redis y logout global de Supabase best-effort; no se usa service_role/Admin API. | Aprobada por el propietario 2026-11-22; suites locales verdes; evidencia S3 y consistencia compartida pendientes |
-| DEC-005 | El chat se conserva durante el pedido y se purga dentro de tres días. | Diseño técnico pendiente |
+| DEC-005 | El chat se conserva durante el pedido y se purga dentro de tres días. | Resuelta técnicamente con índice TTL MongoDB sobre `orderMessages.createdAt`, `expireAfterSeconds=259200`; MongoDB ejecuta la purga con su monitor TTL (~60 s). |
 | DEC-008 | El único pago es efectivo presencial. | Resuelta |
 | DEC-009 | No existen menús ni horarios. | Resuelta |
 | DEC-010 | La moderación previa de imágenes usa Amazon Rekognition. Las etiquetas con confianza igual o superior a `MODERATION_MIN_CONFIDENCE` rechazan; errores producen `ProcessingFailed`. | Resuelta |
@@ -19,6 +19,7 @@ credenciales.
 | DEC-019 | API-016 no se implementa; se aprueba `GET /api/v1/sellers/me`; Media pertenece a fase 05. | Resuelta |
 | DEC-020 | El puerto 22 permanece cerrado; el despliegue usa SSM y el presupuesto usa variable externa. | Resuelta |
 | DEC-021 | Los logs de la EC2 se publican con `awslogs` en CloudWatch. | Resuelta |
+| DEC-024 | Refresh de sesión, recuperación por enlace y verificación de correo son responsabilidad de Supabase Auth/SDK; el backend no añade rutas equivalentes sin ficha aprobada. | Resuelta documentalmente 2026-12-02; evidencia operativa de la aplicación móvil pendiente |
 
 ## Estado de fase 05
 
@@ -61,6 +62,145 @@ credenciales.
 
 ## Pendientes
 
+- Conciliación documental 2026-12-02: `media-confirm` y `media-get-asset`
+  registran rutas funcionalmente comunicadas; `product-delete-proposal`
+  permanece bloqueada y no autoriza código.
+- El gate colectivo TASK-AUTH-007/008 y la autorización operativa por DEP siguen
+  abiertos aunque SemVer, DEP y rollback ya tienen política documental.
+
+## Alarmas CloudWatch y SNS 2026-12-02
+
+- Terraform añade el topic SNS `${project}-${environment}-alerts` y una
+  suscripción por email mediante la variable `alert_email`; AWS requiere que el
+  destinatario confirme la suscripción.
+- Se declararon alarmas para CPU EC2 sobre 80% durante cinco minutos y
+  `StatusCheckFailed`, además de filtros y alarmas para 5xx, `elapsedMs >= 1000`,
+  errores de FCM y errores de Redis/Mongo en el log group de la API.
+- La EC2 actual no instala CloudWatch Agent: memoria y disco quedan pendientes,
+  junto con su política IAM, bootstrap y alarmas `CWAgent`.
+- `terraform fmt`, `terraform validate` y `terraform plan` pasaron con el plan
+  ejecutado usando `alert_email=alerts@example.com`; no se ejecutó `terraform apply`.
+
+## Preparación de backend Terraform S3 2026-12-02
+
+- Se creó `infra/terraform/bootstrap/` con estado local independiente para
+  provisionar el bucket S3 versionado, SSE-S3, Block Public Access y la tabla
+  DynamoDB `LockID` con cifrado y billing bajo demanda.
+- El stack principal ahora declara `backend "s3" {}` sin valores embebidos; el
+  bucket, key, región, tabla y `encrypt=true` deben llegar por
+  `-backend-config`.
+- La migración quedó documentada en
+  `docs/infra/terraform-state-migration.md`, incluyendo respaldo previo,
+  `terraform init -migrate-state` y rollback. No se ejecutó la migración ni
+  ningún `apply`.
+
+## Preparación OIDC de CD-1 2026-12-02
+
+- Por autorización explícita del propietario, DEC-023 sustituye como método objetivo las claves IAM persistentes por GitHub Actions OIDC; la constitución, AGENTS y documentación operativa fueron conciliadas a v2.8.
+- Terraform declara `aws_iam_openid_connect_provider` para `token.actions.githubusercontent.com` y el rol `github_actions_deploy` con trust restringido a `utttgo-2026/utttgo-backend`, rama `main` y environment `production`.
+- El rol solo permite `ssm:SendCommand` sobre `AWS-RunShellScript` y sobre instancias con tags `Project=utttgo`/`Environment=dev`, además de `GetCommandInvocation`, `DescribeInstances` y lectura del log group.
+- CD-1 usa `aws-actions/configure-aws-credentials` con `vars.AWS_DEPLOY_ROLE_ARN` y `id-token: write`. El usuario IAM legacy y sus claves quedan conservados como fallback comentado hasta validar OIDC en producción; no se revocaron ni eliminaron.
+- Terraform `fmt` y `validate` pasan. `actionlint` no está instalado en el entorno local, por lo que la validación del workflow queda pendiente de CI.
+
+## Cierre de brechas de pruebas 2026-12-02
+
+- Se añadieron pruebas identificables para Media: `MediaUploadUrlSecurityTests`,
+  `MediaCompleteSecurityTests` y `MediaGetSecurityTests`. Cubren autenticación,
+  propiedad, IDs manipulados, validación de MIME/extensión/tamaño y rate limit.
+- Se añadió `DeviceTokenIntegrationTests` con MongoDB y Redis de Testcontainers:
+  registro real, registro repetido idempotente, baja real y baja repetida.
+  Media ya cuenta con el flujo E2E `MediaUploadCompleteIntegrationTests` sobre MongoDB,
+  Redis y LocalStack S3.
+- Se añadió `NotificationDeviceTokenSecurityTests` para 401, no filtrado de
+  tokens ajenos/IDs manipulados y 429.
+- Evidencia reproducible del 2026-12-02: unitarias `434/434`, integración
+  `320/320` y seguridad `193/193`; comandos y conteos en
+  `docs/evaluation/test-results.md`.
+
+## API-041/API-042 2026-12-02
+
+- Se ratificaron las fichas SDD para `PATCH /api/v1/admin/reviews/{reviewId}/moderation`
+  y `GET /api/v1/admin/reports/weekly`. Reviews conserva la propiedad de su
+  colección; Admin consume contratos aggregate-only.
+- La moderación acepta `APPROVED`, `REJECTED` y `HIDDEN`, usa CAS por `version`,
+  registra actor/fecha UTC en `reviewModerationAuditLogs` y limita mutaciones
+  administrativas con Redis.
+- El reporte usa ventana móvil UTC de siete días y agregaciones MongoDB
+  server-side para pedidos, ingresos, productos más vendidos y reseñas nuevas;
+  no carga colecciones completas ni expone PII.
+- Se añadieron pruebas unitarias, de integración, seguridad y OpenAPI. Evidencia
+  final: unitarias `437/437`, integración `324/324`, seguridad `198/198`.
+
+## Catalog API-020/API-021/API-022 2026-12-02
+
+- Se aprobaron e implementaron `POST`, `PATCH` y `DELETE` administrativos de
+  categorías. El rol Admin se resuelve desde el perfil local; no se aceptan
+  roles del cliente.
+- `normalizedName` tiene índice único. POST devuelve `201`, PATCH `200` y
+  DELETE `204` solo cuando no existen productos asociados; DELETE devuelve
+  `409 CATEGORY_HAS_PRODUCTS` sin modificar productos.
+- Cada escritura invalida la versión de caché de Catalog. El rate limit
+  distribuido usa `admin-category-write` y es fail-closed.
+- Evidencia local 2026-12-02: build Release sin advertencias, format correcto,
+  unitarias `434/434`, integración `319/319`, seguridad `181/181`, snapshot
+  OpenAPI actualizado y las tres fichas SDD validadas sin errores.
+
+## Favorites API-032/API-033/API-034 2026-12-02
+
+- Se implementaron `GET /api/v1/favorites`, `PUT /api/v1/favorites/{productId}`
+  y `DELETE /api/v1/favorites/{productId}`. Favorites es dueño de la colección
+  `favorites`; Catalog expone solo `IProductSummaryReader` para validar y
+  proyectar datos ligeros.
+- PUT usa upsert idempotente e índice único `userId_productId_unique`.
+  DELETE usa `DeleteOne` con `userId + productId` y devuelve 204 aunque ya no
+  exista. GET pagina y ordena por `createdAt`/`_id` descendente.
+- Rate limits Redis: `favorite-read` y `favorite-write`; máximos de página en
+  `Favorites:PageSizeMax`. No se acepta userId del cliente ni se modifica
+  Catalog desde Favorites.
+- Evidencia local 2026-12-02: unitarias `430/430`, integración `319/319`,
+  seguridad `181/181`, snapshot OpenAPI actualizado y fichas SDD validadas.
+
+## Notifications API-035/API-036 2026-12-02
+
+- API-035 y API-036 quedaron ratificadas para implementación: `GET
+  /api/v1/notifications` lista solo el `userId` autenticado con paginación,
+  `unread` opcional y orden `createdAt`/`_id` descendente; PATCH devuelve 404
+  uniforme para notificación inexistente o ajena y conserva el primer `readAt`.
+- Notifications es dueño de la colección Mongo `notifications`; el índice
+  compuesto es `userId_createdAt_desc`. El rate limit Redis usa la política
+  `notification-read` y el máximo de página es configurable con
+  `Notifications:PageSizeMax`.
+- Se añadieron unitarias, integración MongoDB Testcontainers, seguridad de
+  token/propiedad y snapshot OpenAPI. Suites locales: unitarias `427/427`,
+  integración `317/317`, seguridad `177/177`.
+- La persistencia de una entrada desde eventos de Orders/Chat sigue siendo
+  responsabilidad del publicador de Notifications y no se inventó un nuevo
+  endpoint de escritura; estos endpoints no envían FCM.
+
+## Compresión de respuestas 2026-12-02
+
+- La API registra Brotli y Gzip con `CompressionLevel.Fastest`, habilitados para
+  HTTPS y limitados a `application/json`; `UseResponseCompression` corre antes
+  de autorización y endpoints.
+- ASP.NET Core es el único componente que comprime. Nginx conserva el enrutado
+  y no aplica `gzip`, evitando doble compresión.
+- La prueba de integración solicita `/openapi/v1.json` con `Accept-Encoding:
+  gzip`, verifica `Content-Encoding: gzip` y valida que el JSON descomprimido
+  supera 1 KB.
+- Falta evidencia de la cabecera en un despliegue productivo; no se afirma por
+  las pruebas locales.
+
+## CORS y headers de seguridad 2026-12-02
+
+- `ClientsPolicy` lee `Cors:AllowedOrigins`; la lista vacía por defecto deniega
+  CORS y solo se permiten los métodos y headers del contrato aprobado.
+- Un middleware común añade `nosniff`, `X-Frame-Options: DENY`, `no-referrer`,
+  `Permissions-Policy`, CSP y `no-store` cuando la solicitud trae Bearer.
+  `/openapi` tiene una CSP específica para Swagger UI desde `unpkg.com`.
+- Kestrel desactiva `Server`; Nginx oculta `Server` y `X-Powered-By` upstream.
+  Las pruebas de seguridad cubren `/health`, un endpoint API y un Origin no
+  permitido. Falta evidencia en despliegue productivo.
+
 ## Aprobación API-040 2026-11-25
 
 - API-040 queda aprobada explícitamente en `specs/bloque-2-funcionalidades/api-040-update-user-status/spec.md`.
@@ -74,7 +214,7 @@ credenciales.
 - Rama aislada `feature/chat-api-037-038`, creada desde `origin/main` `66fccdc`.
 - Contrato ratificado para esta entrega: historial `page/pageSize` máximo 50; envío `{content}` sanitizado a 1..1000 caracteres; `Idempotency-Key` obligatorio; `404 ORDER_NOT_FOUND` para no participantes; `409 ORDER_CHAT_CLOSED` para pedidos terminales.
 - Chat posee la colección Mongo `orderMessages`, índices de orden/idempotencia y consume `IOrderChatParticipantReader` de Orders; no lee colecciones ajenas. La autorización usa `IAuthenticatedLocalProfileReader`.
-- SignalR, FCM de mensajes, purga programada dentro de tres días y coordinación DEC-003 quedan como trabajo posterior. Build Release, format y suites Unit/Integration/Security se ejecutaron con Docker activo el 2026-11-25: 409/308/172 pruebas superadas.
+- SignalR y FCM de mensajes quedan como trabajo posterior. La purga de `orderMessages` se ejecuta mediante el índice TTL `createdAt_ttl_3d` (`expireAfterSeconds=259200`) creado por `ChatMongoIndexes`; MongoDB la procesa con su monitor TTL aproximadamente cada 60 segundos. La prueba `ChatMongoIndexesIntegrationTests` verifica la definición real del índice. Evidencia 2026-12-02: build sin advertencias, format correcto, unitarias `437/437`, integración `325/325` y seguridad `198/198`.
 
 ## Implementación Reviews 2026-11-23
 
@@ -248,3 +388,32 @@ credenciales.
   los dos timeouts tenían la misma causa de proof). La recompilación posterior volvió a ser bloqueada por
   App Control al cargar el DLL de pruebas; por ello todavía no se declara
   evidencia verde de los seis escenarios corregidos.
+
+## TLS fail-closed 2026-12-04
+
+- Se actualizó la rama `eval/hardening-dic4` para que `setup.sh`,
+  `infra/ssm/deploy.sh` y `scripts/tls/provision-tls.sh` detengan el stack si
+  Certbot, `nginx -t`, la recarga o la sonda HTTPS fallan. Se eliminó el modo
+  `SKIP_TLS` y el fallback que dejaba el API accesible solo por HTTP.
+- Nginx conserva HTTP únicamente para el desafío ACME y redirige el resto con
+  `301`; el virtual host HTTPS agrega HSTS por 31536000 segundos con
+  `includeSubDomains`. El CD exige la variable de entorno GitHub
+  `PRODUCTION_BASE_URL` y valida `https://<dominio>/health` con código `200`.
+- Archivos: workflows/CD, scripts TLS/SSM/setup, configuración Nginx,
+  `docker-compose.yml`, `docs/tls-fail-closed.md` y la ficha
+  `specs/cross-cutting/infra-aws-free-tier/`.
+- Riesgo pendiente: todavía falta ejecutar el siguiente despliegue autorizado
+  y conservar evidencia de certificado, HSTS y smoke HTTPS en producción.
+
+## Hardening CI fuzz/DAST 2026-12-03
+
+- En `eval/hardening-dic4`, Schemathesis dejó de generar headers de transporte
+  inválidos mediante restricciones OpenAPI para `Idempotency-Key` y headers de
+  eliminación: ASCII imprimible, límites de longitud y proof mínimo de 32
+  caracteres. Los checks de 5xx, content-type y esquema siguen bloqueando las
+  requests HTTP válidas.
+- ZAP quedó limitado a spider de un minuto, API scan de cinco minutos, dos
+  hilos por host y cuatro minutos de active scan; `-I` solo evita que avisos
+  informativos hagan fallar el comando, sin cambiar el umbral High/Critical.
+- Evidencia local: build Release, formato, unitarias `437/437`, integración
+  `325/325` y seguridad `198/198`. El CI posterior debe confirmar fuzz y DAST.

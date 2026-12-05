@@ -1,6 +1,6 @@
 # API-042 — Reportes semanales administrativos · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA
 
 ## Autoridad y alcance
 
@@ -8,7 +8,7 @@ Estado de aprobación de la ficha: PENDIENTE
 
 ## Arquitectura existente
 
-No existe módulo de reportes ni contratos de agregación; `Admin` solo implementa el lector de API-039 y `Orders`/`Reviews`/`Sellers` no publican métricas (las fichas de Orders son borrador sin código). La recolección debe partir de interfaces de lectura publicadas por cada dueño, con caché opcional en Redis conforme a [Redis](../../bloque-1-arquitectura/redis-rate-limit-revocacion/spec.md) sin guardar datos sensibles.
+Orders y Reviews publican contratos de lectura aggregate-only; Admin compone la respuesta sin consultar colecciones ajenas ni cargar documentos completos.
 
 ## Componentes involucrados
 
@@ -59,4 +59,4 @@ JWT/blacklist y rate limit distribuido fail-closed, rol local `Admin`, respuesta
 
 ## Criterios de cierre técnico
 
-RPTW-01..05 con pruebas verdes de reporte, autorización, parámetros, fallos y no-PII; build Release, `dotnet format` y suites pertinentes en verde con evidencia fechada; alcance de métricas aprobado por separado.
+RPTW-01..05 con pruebas verdes de reporte, autorización, fallos y no-PII; build Release, `dotnet format` y suites pertinentes en verde con evidencia fechada.

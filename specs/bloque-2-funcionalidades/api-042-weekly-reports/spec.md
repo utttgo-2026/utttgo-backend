@@ -1,7 +1,7 @@
 # API-042 — Reportes semanales administrativos · spec
 
-Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: BLOCKED
+Estado de aprobación de la ficha: APROBADA
+Estado operativo: VERIFIED
 
 ## Identificación y autoridad
 
@@ -9,7 +9,10 @@ API-042 `GET /api/v1/admin/reports/weekly` según [trazabilidad](../../../docs/t
 
 ## Estado de aprobación
 
-PENDIENTA la función: no hay fase-10, ni definición de métricas, ni parámetros, ni autorización aprobada; la fila de trazabilidad la declara «Pendiente de fase». Nada de este documento autoriza código; solo se fija la frontera de seguridad y dependencia entre módulos.
+Ratificada por el propietario para esta tarea: el reporte no recibe query y usa
+la ventana móvil UTC `[now-7d, now)`. Devuelve pedidos creados, ingresos como
+suma de `orders.total`, productos más vendidos por cantidad y reseñas nuevas
+por `createdAt`. La respuesta contiene solo agregados y no expone PII.
 
 ## Responsabilidad única
 
@@ -96,4 +99,6 @@ Definición del alcance (qué métricas, ventana de semana, zona horaria), pará
 
 ## Criterios de preparación para desarrollo
 
-Alcance [BLOCKED](../../../docs/sdd-guia-api-atomica.md#estados-operativos): sin fuente de métricas ni autorización aprobada; RPTW-01..05 requieren alcance, parámetros y contratos de lectura de los módulos dueños antes de código. Faltan pruebas de reporte, seguridad de agregación y toda evidencia de implementación.
+Alcance [READY](../../../docs/sdd-guia-api-atomica.md#estados-operativos):
+reporte agregado móvil de siete días UTC, consumiendo contratos de lectura de
+Orders y Reviews y sin exponer PII.

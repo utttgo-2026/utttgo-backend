@@ -8,7 +8,7 @@ using UTTTGO.Api.Shared.Infrastructure;
 namespace UTTTGO.Api.Modules.Catalog.Infrastructure;
 
 public sealed class MongoProductRepository(MongoStore store, ICatalogCache? cache = null)
-    : IProductRepository, IAccountDeletionCatalog, IAccountStatusCatalog
+    : IProductRepository, IProductSummaryReader, IAccountDeletionCatalog, IAccountStatusCatalog
 {
     private IMongoCollection<ProductDocument> Products =>
         store.Database.GetCollection<ProductDocument>("products");
@@ -49,6 +49,16 @@ public sealed class MongoProductRepository(MongoStore store, ICatalogCache? cach
         var documents = await Products.Find(filter).Sort(ordering).Skip(skip).Limit(query.PageSize)
             .ToListAsync(cancellationToken);
         return new(documents.Select(ToRecord).ToList(), total);
+    }
+
+    public async Task<ProductSummary?> FindSummaryAsync(string productId,
+        CancellationToken cancellationToken)
+    {
+        if (!ObjectId.TryParse(productId, out var id)) return null;
+        return await Products.Find(product => product.Id == id)
+            .Project(product => new ProductSummary(product.Id.ToString(), product.SellerId,
+                product.Name, product.Price, product.Stock, product.Status, product.UpdatedAt))
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<ProductPage> ListForSellerAsync(string sellerId, int page, int pageSize,

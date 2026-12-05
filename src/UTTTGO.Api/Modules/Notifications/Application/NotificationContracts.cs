@@ -36,3 +36,30 @@ public interface IDeviceTokenStore
 public sealed record DeviceTokenRegistration(string Id, string InstallationId, string Platform, bool Created,
     DateTime UpdatedAt);
 public sealed record DeviceTokenRecord(string Id, string UserId, string ProtectedToken, string TokenHash);
+
+public sealed class NotificationOptions
+{
+    public int DefaultPageSize { get; set; } = 20;
+    public int PageSizeMax { get; set; } = 50;
+}
+
+public sealed record NotificationsQuery(int Page, int PageSize, bool? Unread);
+public sealed record MarkNotificationReadRequest(string NotificationId);
+
+public sealed record NotificationRecord(string Id, string UserId, string EventType, string Title, string Body,
+    IReadOnlyDictionary<string, string> Data, DateTime CreatedAt, DateTime? ReadAt);
+
+public sealed record NotificationPage(IReadOnlyList<NotificationRecord> Items, long TotalCount);
+
+public interface INotificationRepository
+{
+    Task<NotificationPage> ListAsync(string userId, int page, int pageSize, bool? unread,
+        CancellationToken cancellationToken);
+    Task<NotificationRecord?> MarkReadAsync(string notificationId, string userId,
+        CancellationToken cancellationToken);
+}
+
+public interface INotificationReadRateLimitGate
+{
+    Task<bool> IsAllowedAsync(string userId, CancellationToken cancellationToken);
+}

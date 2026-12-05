@@ -2,6 +2,7 @@ using FirebaseAdmin;
 using FirebaseAdmin.Messaging;
 using Google.Apis.Auth.OAuth2;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using MongoDB.Driver;
 using UTTTGO.Api.Modules.Notifications.Application;
@@ -69,10 +70,13 @@ public sealed class NotificationOutboxDocument
     public DateTime? SentAt { get; set; }
     public DateTime CreatedAt { get; set; }
 }
-public sealed class NotificationMongoIndexes(MongoStore store, ILogger<NotificationMongoIndexes> logger) : IHostedService
+public sealed class NotificationMongoIndexes(MongoStore store, IOptions<MongoOptions> options,
+    ILogger<NotificationMongoIndexes> logger) : IHostedService
 {
     public async Task StartAsync(CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(options.Value.Uri)) return;
+
         try
         {
             var devices = store.Database.GetCollection<DeviceTokenDocument>("deviceTokens");
@@ -99,8 +103,18 @@ public sealed class NotificationMongoIndexes(MongoStore store, ILogger<Notificat
                 Builders<NotificationOutboxDocument>.IndexKeys.Ascending(x => x.IdempotencyKey),
                 new CreateIndexOptions { Unique = true, Name = "idempotencyKey_unique" }),
                 cancellationToken: ct);
+
+            var notifications = store.Database.GetCollection<NotificationDocument>("notifications");
+            await notifications.Indexes.CreateOneAsync(new CreateIndexModel<NotificationDocument>(
+                Builders<NotificationDocument>.IndexKeys.Ascending(notification => notification.UserId)
+                    .Descending(notification => notification.CreatedAt),
+                new CreateIndexOptions { Name = "userId_createdAt_desc" }), cancellationToken: ct);
         }
-        catch { logger.LogWarning("Notification indexes could not be created; API startup will continue."); }
+        catch (Exception ex)
+        {
+            logger.LogCritical(ex, "MongoDB Notifications index initialization failed.");
+            throw new InvalidOperationException("MongoDB Notifications index initialization failed.", ex);
+        }
     }
     public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
 }

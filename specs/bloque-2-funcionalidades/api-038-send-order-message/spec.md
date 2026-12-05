@@ -15,7 +15,7 @@ Contrato HTTP ratificado: `POST /api/v1/orders/{orderId}/messages` devuelve `201
 
 ## Responsabilidad única
 
-Enviar un mensaje de un participante al historial del pedido en curso. No lee el historial ([API-037](../api-037-order-messages-list/spec.md)), no modifica estados del pedido, no implementa la purga, no notifica fuera del canal acordado ni permite mensajes de no participantes.
+Enviar un mensaje de un participante al historial del pedido en curso. No lee el historial ([API-037](../api-037-order-messages-list/spec.md)), no modifica estados del pedido, no implementa una purga de aplicación, no notifica fuera del canal acordado ni permite mensajes de no participantes.
 
 ## Fuentes consultadas
 
@@ -31,17 +31,17 @@ Enviar un mensaje de un participante al historial del pedido en curso. No lee el
 
 | Regla | ID/fuente | Límite |
 |---|---|---|
-| Chat conservado en curso y eliminado ≤ 3 días de completarse | BR-012 y DEC-005 (constitución) | Purga programada posterior; esta entrega persiste en MongoDB. |
+| Chat conservado en curso y eliminado ≤ 3 días | BR-012 y DEC-005 (constitución) | MongoDB aplica TTL sobre `createdAt` con `expireAfterSeconds=259200`; monitor aproximado de 60 s. |
 | Autorización por recurso, nunca por rol solamente | [Constitución § 6](../../../docs/constitution.md) | `404 ORDER_NOT_FOUND` ante tercero. |
 | Envíos push solo desde backend con FCM (si se notifica) | BR-008, DEC-004 | Notificación de mensajes pendiente de decisión. |
 
 ## Comportamiento implementado candidato
 
-El envío está implementado en `src/UTTTGO.Api/Modules/Chat/` con persistencia Mongo, idempotencia por clave y autorización mediante Orders/Identity. SignalR/FCM y la purga programada quedan fuera de esta entrega.
+El envío está implementado en `src/UTTTGO.Api/Modules/Chat/` con persistencia Mongo, idempotencia por clave y autorización mediante Orders/Identity. SignalR/FCM quedan fuera de esta entrega; la purga la ejecuta MongoDB mediante TTL.
 
 ## Funcionalidad requerida faltante
 
-SignalR/FCM, purga verificable y coordinación DEC-003 quedan pendientes. Orders es dueño de la participación y del estado del pedido.
+SignalR/FCM y coordinación DEC-003 quedan pendientes. La definición del índice TTL está verificada por integración. Orders es dueño de la participación y del estado del pedido.
 
 ## Contrato de entrada/salida
 
@@ -94,9 +94,9 @@ SignalR/FCM, purga verificable y coordinación DEC-003 quedan pendientes. Orders
 
 | ID original/DRIFT | Fuente | Alternativas documentadas | Impacto y tareas bloqueadas | Decisión/autoridad necesaria |
 |---|---|---|---|---|
-| DEC-005 técnica | [Constitución](../../../docs/constitution.md), fase 07 pendientes 1–3 | Almacén y transacción de escritura; idempotencia por clave; purga por evento o programado | DEV-API038-01..04 | Equipo Chat/Orders: diseño y acta; sin contradecir BR-012. |
+| DEC-005 técnica | [Constitución](../../../docs/constitution.md), fase 07 | Almacén e idempotencia por clave; purga TTL sobre `createdAt` | DEV-API038-02/04 | Resuelta: índice MongoDB `createdAt_ttl_3d`, 259200 segundos. |
 | Notificación de mensajes | [Constitución](../../../docs/constitution.md) DEC-004 | Derivar a FCM, solo lectura web, o ninguna | DEV-API038-01/04 | Negocio/Chat: decisión explícita; BR-008 si hay push. |
 
 ## Criterios de cierre técnico
 
-Contrato de envío, límites, idempotencia, autorización y cierre de pedido están aprobados para esta entrega. SignalR/FCM, purga y DEC-003 requieren trabajo posterior.
+Contrato de envío, límites, idempotencia, autorización, cierre de pedido y retención TTL están aprobados para esta entrega. SignalR/FCM y DEC-003 requieren trabajo posterior.

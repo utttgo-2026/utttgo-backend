@@ -15,4 +15,10 @@ public sealed class ReviewDocument
     [BsonElement("comment")] public string? Comment { get; set; }
     [BsonElement("createdAt"), BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
     public DateTime CreatedAt { get; set; }
+
+    [BsonElement("version")] public long Version { get; set; }
+    [BsonElement("moderationStatus")] public string ModerationStatus { get; set; } = "APPROVED";
+    [BsonElement("moderatedBy")] public string? ModeratedBy { get; set; }
+    [BsonElement("moderatedAt"), BsonDateTimeOptions(Kind = DateTimeKind.Utc)]
+    public DateTime? ModeratedAt { get; set; }
 }

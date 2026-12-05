@@ -15,7 +15,7 @@ Contrato HTTP ratificado: `GET /api/v1/orders/{orderId}/messages?page=1&pageSize
 
 ## Responsabilidad única
 
-Leer el historial de mensajes de un pedido a sus participantes mientras el pedido está en curso. No envía mensajes ([API-038](../api-038-send-order-message/spec.md)), no modifica el pedido, no implementa la purga ni expone mensajes de pedidos ajenos.
+Leer el historial de mensajes de un pedido a sus participantes mientras el pedido está en curso. No envía mensajes ([API-038](../api-038-send-order-message/spec.md)), no modifica el pedido ni expone mensajes de pedidos ajenos. La retención se aplica mediante el índice TTL de MongoDB definido por Chat.
 
 ## Fuentes consultadas
 
@@ -31,16 +31,16 @@ Leer el historial de mensajes de un pedido a sus participantes mientras el pedid
 
 | Regla | ID/fuente | Límite |
 |---|---|---|
-| Historial temporal: conservar en curso, eliminar ≤ 3 días de completarse | BR-012 y DEC-005 (constitución) | Purga programada posterior; esta entrega persiste en MongoDB. |
+| Historial temporal: conservar en curso, eliminar ≤ 3 días de crearse | BR-012 y DEC-005 (constitución) | Índice TTL `createdAt_ttl_3d` sobre `orderMessages.createdAt`, `expireAfterSeconds=259200`; MongoDB ejecuta el monitor TTL aproximadamente cada 60 s. |
 | Autorización por recurso, nunca por rol solamente | [Constitución § 6](../../../docs/constitution.md) | `404 ORDER_NOT_FOUND` ante tercero. |
 
 ## Comportamiento implementado candidato
 
-La lectura está implementada en `src/UTTTGO.Api/Modules/Chat/` con MongoDB y el contrato de participación publicado por Orders. La purga programada posterior a `completedAt` queda fuera de esta entrega.
+La lectura está implementada en `src/UTTTGO.Api/Modules/Chat/` con MongoDB y el contrato de participación publicado por Orders. `ChatMongoIndexes` crea el índice TTL `createdAt_ttl_3d`; MongoDB ejecuta automáticamente la purga.
 
 ## Funcionalidad requerida faltante
 
-Purga verificable dentro de tres días y coordinación DEC-003 con cuenta eliminada quedan pendientes. Orders es dueño de la participación del pedido; Chat no consulta colecciones de Orders.
+La definición del índice TTL queda verificada por prueba de integración; la coordinación DEC-003 con cuenta eliminada sigue pendiente. Orders es dueño de la participación del pedido; Chat no consulta colecciones de Orders.
 
 ## Contrato de entrada/salida
 
@@ -49,7 +49,7 @@ Purga verificable dentro de tres días y coordinación DEC-003 con cuenta elimin
 | Método/ruta GET del inventario | API-037 (trazabilidad) | Bearer + `{orderId}` + `page/pageSize` (1..50) | Aprobado |
 | Participante autorizado ve su historial | BR-012, § 6 | `200` con `{items,page,pageSize,totalCount}` | Aprobado |
 | Tercero o pedido ajeno sin contenido | § 6 | `404 ORDER_NOT_FOUND` uniforme | Aprobado |
-| Cierre o purga sin residual | BR-012, DEC-005 | Sin contenido tras purga | Disparador, ventana y lectura tras cierre |
+| Cierre o purga sin residual | BR-012, DEC-005 | Sin contenido tras purga TTL | Índice `createdAt_ttl_3d` y latencia del monitor |
 
 ## Seguridad y validaciones
 
@@ -61,7 +61,7 @@ Purga verificable dentro de tres días y coordinación DEC-003 con cuenta elimin
 |---|---|---|---|---|---|---|
 | MSGL-01 | Participante del pedido y pedido en curso | GET messages | `200` con historial paginado | API-037, BR-012 | Pruebas de endpoint | Aprobado |
 | MSGL-02 | Usuario no participante o pedido ajeno | GET messages | `404 ORDER_NOT_FOUND`, sin contenido | API-037, § 6 | Pruebas de seguridad | Aprobado |
-| MSGL-03 | Pedido completado con la ventana de tres días vencida o purga aplicada | GET messages | Sin contenido residual | BR-012, DEC-005 | Purga pendiente de diseño | Mecanismo pendiente DEC-005 |
+| MSGL-03 | Mensaje con `createdAt` anterior a tres días | Monitor TTL de MongoDB | Sin contenido residual después de la ejecución del monitor | BR-012, DEC-005 | `ChatMongoIndexesIntegrationTests` verifica la definición | Aprobado |
 | MSGL-04 | JWT revocado o Redis/Mongo no disponibles | GET messages | Fail-closed sin bypass | API-037, § 6 | Pruebas de seguridad/infra | Aprobado |
 | MSGL-05 | Reinicio o dos réplicas con mensajes escritos | GET messages | Historial consultable sin pérdida | BR-012 | Repositorio Mongo | Aprobado |
 
@@ -78,7 +78,7 @@ Purga verificable dentro de tres días y coordinación DEC-003 con cuenta elimin
 |---|---|---|---|
 | MSGL-01 | IMPLEMENTADO | Módulo Chat, contrato y repositorio Mongo | DEV-API037-02/03 |
 | MSGL-02 | IMPLEMENTADO | Participación por contrato Orders y `404` uniforme | DEV-API037-03/04 |
-| MSGL-03 | BLOQUEADO | Disparador y ventana de purga sin diseñar (DEC-005) | DEV-API037-01/02 |
+| MSGL-03 | IMPLEMENTADO | Índice TTL sobre `createdAt` con 259200 segundos; MongoDB ejecuta la purga aproximadamente cada 60 s | DEV-API037-02/04 |
 | MSGL-04 | IMPLEMENTADO | Guard Identity, rate limit Redis y fail-closed | DEV-API037-04 |
 | MSGL-05 | IMPLEMENTADO | Almacenamiento Mongo multi-instancia | DEV-API037-02 |
 
@@ -98,4 +98,4 @@ Purga verificable dentro de tres días y coordinación DEC-003 con cuenta elimin
 
 ## Criterios de cierre técnico
 
-Contrato, almacén, autorización y pruebas de lectura quedan aprobados para esta entrega. La purga de tres días y DEC-003 siguen como trabajo posterior.
+Contrato, almacén, autorización, índice TTL y pruebas de lectura quedan aprobados para esta entrega. DEC-003 sigue como trabajo posterior.

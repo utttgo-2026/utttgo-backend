@@ -243,13 +243,11 @@ sudo bash setup.sh
 # Con un dominio propio (registro A apuntando a 3.129.142.54)
 sudo bash setup.sh --domain api.tudominio.mx --email tu@correo.com
 
-# Sin TLS (solo HTTP por la IP)
-sudo bash setup.sh --skip-tls
 ```
 
 Sin `--domain` se usa `3.129.142.54.nip.io`: **nip.io** resuelve gratis el hostname a la Elastic IP y Let's Encrypt emite el certificado sin configurar DNS. Con `--domain` propio hace falta un registro A apuntando a `3.129.142.54` (Let's Encrypt no emite certificados para IP desnudas). El `.env` de la instancia debe tener los valores reales de Atlas, Supabase y S3 (el script lo crea desde `.env.example` si no existe).
 
-El mismo flujo de TLS (`scripts/tls/provision-tls.sh`, idempotente: valida el certificado, emite si falta, renderiza `nginx/conf.d/tls.conf`, recarga Nginx y deja el hook de renovación) lo ejecuta **CD-1 en cada despliegue**; opcionalmente se pueden fijar `TLS_DOMAIN` y `TLS_EMAIL` en el `.env` de la instancia. La guía para el equipo móvil (base HTTPS, OpenAPI y flujo de verificación de correo) está en [`docs/mobile-integration.md`](docs/mobile-integration.md).
+El mismo flujo de TLS (`scripts/tls/provision-tls.sh`, idempotente: valida el certificado, emite si falta, renderiza `nginx/conf.d/tls.conf`, recarga Nginx y deja el hook de renovación) lo ejecuta **CD-1 en cada despliegue**. TLS es obligatorio: si Certbot, `nginx -t` o la sonda HTTPS fallan, el despliegue detiene el stack y no deja una ruta HTTP operativa. Se pueden fijar `TLS_DOMAIN` y `TLS_EMAIL` en el `.env` de la instancia. La guía para el equipo móvil (base HTTPS, OpenAPI y flujo de verificación de correo) está en [`docs/mobile-integration.md`](docs/mobile-integration.md).
 
 ```bash
 docker compose ps
@@ -277,14 +275,13 @@ Notas operativas:
 
 > El contenido del script remoto va **incrustado en el documento SSM** por Terraform (`file(".../deploy.sh")`): tras cambiar `infra/ssm/deploy.sh` hay que ejecutar `terraform apply` (local, con credenciales del propietario) para que CD-1 use la versión nueva. CD-1 **verifica esa sincronía** antes de desplegar (paso «Verificar sincronia del documento SSM»: si el documento difiere del repo, el run falla con la instrucción de aplicar Terraform) y después hace un smoke público de `https://3.129.142.54.nip.io/health`.
 
-Secretos que hay que configurar en **Settings → Secrets and variables → Actions**:
+Variable que hay que configurar en el environment `production` de GitHub Actions:
 
-| Secreto | Valor |
+| Variable | Valor |
 |---|---|
-| `AWS_ACCESS_KEY_ID` | `AccessKeyId` del usuario IAM `utttgo-dev-github-actions-deploy` |
-| `AWS_SECRET_ACCESS_KEY` | `SecretAccessKey` del mismo usuario |
+| `AWS_DEPLOY_ROLE_ARN` | ARN de `github_actions_oidc_role_arn` |
 
-La clave se crea a mano (`aws iam create-access-key --user-name utttgo-dev-github-actions-deploy`; ver `infra/terraform/README.md`) y **nunca** pasa por Terraform, el estado ni el repositorio. El usuario solo puede enviar comandos SSM y leer los logs del grupo de la API. El SCP de la organización deniega `iam:CreateOpenIDConnectProvider`, por lo que **OIDC no es posible** en esta cuenta: se usa este usuario IAM de privilegio mínimo en su lugar.
+CD-1 asume el rol mediante OIDC y no requiere claves persistentes. El usuario IAM `utttgo-dev-github-actions-deploy` se conserva como fallback hasta validar OIDC en producción; después deben revocarse sus claves y eliminarse el usuario mediante Terraform.
 
 El repositorio es **público**, así que el `fetch` del despliegue no transporta credenciales. Si en el futuro pasa a privado, el documento acepta el token del job (`GITHUBTOKEN`, como cabecera extra de git, sin escribirlo en disco) o una deploy key de solo lectura instalada en la instancia.
 

@@ -75,7 +75,7 @@ Pendientes de CD-1 que no se cierran con este diseño: environment con aprobador
 
 | Paso | Acción | Gate |
 |---|---|---|
-| 1 | Job `build_image` (20 min, `packages: write`): `docker/build-push-action` publica `ghcr.io/utttgo-2026/utttgo-api:<sha>` y `:latest` con caché de Actions; se consulta la visibilidad del paquete | La imagen existe antes de desplegar; si el paquete es privado se marca `needs_token` |
+| 1 | Job `build_image` (20 min, `packages: write`, `id-token: write`): `docker/build-push-action` publica `ghcr.io/utttgo-2026/utttgo-api:<sha>` y SemVer opcional con provenance/SBOM; Cosign firma el digest publicado | La imagen existe antes de desplegar, no existe `latest`; si el paquete es privado se marca `needs_token` |
 | 2 | Job `deploy` (30 min) envía `infra/ssm/deploy.sh` del commit objetivo como `AWS-RunShellScript` (`send-command`, `--timeout-seconds 1500`), con `DEPLOY_SHA` y `API_IMAGE` exportados | El bucle de espera (140 × 10 s = 1400 s) es menor que el límite del comando y que el del job |
 | 3 | En la instancia: `flock /opt/utttgo/.deploy.lock` (dos despliegues no se contradicen), **swap de 2 GB idempotente**, `git reset --hard` al SHA, `docker compose pull api` y `up -d --no-build --remove-orphans --scale api=2` | La instancia **no compila**; el SHA impreso coincide con el objetivo |
 | 4 | Espera de réplicas `healthy` (240 s), `docker image prune`, smoke de **`GET /health`** y TLS best-effort | Falla con logs acotados si no se cumple |
