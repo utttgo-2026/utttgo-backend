@@ -25,6 +25,9 @@ server {
     ssl_protocols       TLSv1.2 TLSv1.3;
     ssl_session_cache   shared:SSL:10m;
     ssl_session_timeout 10m;
+    client_max_body_size 1m;
+    client_header_buffer_size 4k;
+    large_client_header_buffers 4 8k;
 
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 

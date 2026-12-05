@@ -21,12 +21,6 @@ on:
   workflow_run:
     workflows: ['CI-1 Backend (local doubles)']
     types: [completed]
-  workflow_dispatch:
-    inputs:
-      reason:
-        description: 'Motivo del despliegue manual a la EC2'
-        required: true
-        type: string
 
 # contents: read para leer el repositorio. id-token: write solo se usa para la
 # firma keyless de Cosign; packages: write solo en el job que publica GHCR.
@@ -47,10 +41,9 @@ jobs:
   gate:
     name: Gate (CI-1 verde y despliegue autorizado)
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'main')
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -63,16 +56,12 @@ jobs:
           RUN_EVENT: ${{ github.event.workflow_run.event }}
           RUN_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          DEPLOY_REASON: ${{ inputs.reason }}
         run: |
           set -euo pipefail
           printf 'Evento: %s\n' "$EVENT_NAME"
           printf 'SHA objetivo: %s\n' "$TARGET_SHA"
           if [ "$EVENT_NAME" = 'workflow_run' ]; then
             printf 'CI-1: %s (evento %s sobre %s)\n' "$RUN_CONCLUSION" "$RUN_EVENT" "$RUN_HEAD_BRANCH"
-          fi
-          if [ -n "$DEPLOY_REASON" ]; then
-            printf 'Motivo: %s\n' "$DEPLOY_REASON"
           fi
 
   build_image:

@@ -22,7 +22,12 @@ public sealed class MongoIndexStartupCheck(MongoStore store, IOptions<MongoOptio
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(options.Value.Uri)) return;
+        if (string.IsNullOrWhiteSpace(options.Value.Uri))
+        {
+            const string message = "MongoDB URI is required before starting the API.";
+            logger.LogCritical("{Message}", message);
+            throw new InvalidOperationException(message);
+        }
 
         var missing = new List<string>();
         foreach (var group in CriticalIndexes.GroupBy(item => item.Collection))

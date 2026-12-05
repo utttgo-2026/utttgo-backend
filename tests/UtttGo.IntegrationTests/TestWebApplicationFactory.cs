@@ -5,6 +5,7 @@ using UTTTGO.Api.Modules.Catalog.Infrastructure;
 using UTTTGO.Api.Modules.Identity.Infrastructure;
 using UTTTGO.Api.Modules.Orders.Infrastructure;
 using UTTTGO.Api.Modules.Sellers.Infrastructure;
+using UTTTGO.Api.Shared.Infrastructure;
 
 namespace UtttGo.IntegrationTests;
 
@@ -36,7 +37,8 @@ public sealed class WebApplicationFactory<T> : Microsoft.AspNetCore.Mvc.Testing.
                 descriptor.ImplementationType == typeof(SellersMongoIndexes) ||
                 descriptor.ImplementationType == typeof(CatalogMongoIndexes) ||
                 descriptor.ImplementationType == typeof(CatalogSeedHostedService) ||
-                descriptor.ImplementationType == typeof(OrdersMongoIndexes)).ToArray())
+                descriptor.ImplementationType == typeof(OrdersMongoIndexes) ||
+                descriptor.ImplementationType == typeof(MongoIndexStartupCheck)).ToArray())
                 services.Remove(entry);
         });
     }

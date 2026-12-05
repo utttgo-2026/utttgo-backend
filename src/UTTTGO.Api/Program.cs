@@ -56,7 +56,13 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 
-builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.AddServerHeader = false;
+    options.Limits.MaxRequestBodySize = 1 * 1024 * 1024;
+    options.Limits.MaxRequestHeadersTotalSize = 32 * 1024;
+    options.Limits.MaxRequestLineSize = 8 * 1024;
+});
 builder.Services.AddControllers(options => options.Filters.Add<LoginRateLimitPartitionFilter>());
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins")
     .GetChildren()

@@ -445,3 +445,25 @@ credenciales.
   informativos hagan fallar el comando, sin cambiar el umbral High/Critical.
 - Evidencia local: build Release, formato, unitarias `437/437`, integración
   `325/325` y seguridad `198/198`. El CI posterior debe confirmar fuzz y DAST.
+
+## Hardening DevSecOps puntual 2026-12-04
+
+- Gitleaks ahora archiva `HEAD` antes de escanear cuando no existe
+  `origin/main`; el fallback ya no puede analizar una carpeta vacía.
+- CI valida Terraform solo cuando cambia `infra/terraform`, incluyendo el
+  módulo raíz y `bootstrap`; el quality gate exige también ese job. CD ya no
+  admite ejecución manual sin un CI-1 exitoso sobre `main`.
+- El trust OIDC se restringe al repositorio y al GitHub Environment
+  `production`; la rama `main` queda exigida por el gate `workflow_run` y por
+  las reglas del Environment, que deben mantenerse configuradas en GitHub.
+- `POST /api/v1/auth/refresh` usa rate limiting Redis por IP y falla cerrado
+  con `503` si Redis no está disponible; se agregó prueba de `429`.
+- El chequeo global de índices MongoDB falla al arrancar si falta la URI o si
+  faltan índices críticos. Las fábricas locales excluyen ese hosted service
+  porque usan dobles y no deben depender de MongoDB.
+- Kestrel y Nginx limitan cuerpo a 1 MiB, headers a 32 KiB y línea de petición
+  a 8 KiB; se conservan los headers de seguridad existentes.
+- Evidencia local posterior: build Release y formato correctos; Terraform
+  `fmt/validate` raíz y bootstrap correctos; unitarias `440/440`, integración
+  `329/329` y seguridad `199/199`. No se ejecutó `terraform apply` ni se
+  modificó infraestructura real.
