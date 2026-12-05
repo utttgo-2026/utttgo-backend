@@ -1,7 +1,7 @@
 # API-038 — Envío de mensaje del pedido · spec
 
 Estado de aprobación de la ficha: APROBADA explícitamente para API-038
-Estado operativo: IMPLEMENTADA EN ESTA RAMA; pendiente verificación CI/PR
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 
@@ -97,6 +97,6 @@ SignalR/FCM y coordinación DEC-003 quedan pendientes. La definición del índic
 | DEC-005 técnica | [Constitución](../../../docs/constitution.md), fase 07 | Almacén e idempotencia por clave; purga TTL sobre `createdAt` | DEV-API038-02/04 | Resuelta: índice MongoDB `createdAt_ttl_3d`, 259200 segundos. |
 | Notificación de mensajes | [Constitución](../../../docs/constitution.md) DEC-004 | Derivar a FCM, solo lectura web, o ninguna | DEV-API038-01/04 | Negocio/Chat: decisión explícita; BR-008 si hay push. |
 
-## Criterios de cierre técnico
+## Criterios de preparación para desarrollo y cierre técnico
 
 Contrato de envío, límites, idempotencia, autorización, cierre de pedido y retención TTL están aprobados para esta entrega. SignalR/FCM y DEC-003 requieren trabajo posterior.

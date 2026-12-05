@@ -16,7 +16,8 @@ public sealed class AuthController(
     IValidator<LoginRequest> loginValidator,
     ISessionService session,
     IRefreshService refresh,
-    IValidator<RefreshRequest> refreshValidator) : ControllerBase
+    IValidator<RefreshRequest> refreshValidator,
+    IAuthRateLimitGate authRateLimit) : ControllerBase
 {
     private const string AcceptedMessage = "Si el registro puede procesarse, recibirás instrucciones para verificar tu correo.";
     private const string ReplacedMessage = "La sesión fue reemplazada por un inicio de sesión más reciente.";
@@ -95,6 +96,7 @@ public sealed class AuthController(
     }
 
     [HttpPost("refresh")]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -102,6 +104,17 @@ public sealed class AuthController(
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request, CancellationToken cancellationToken)
     {
+        try
+        {
+            if (!await authRateLimit.IsAllowedAsync(cancellationToken))
+                return StatusCode(429, ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde."));
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(503, ApiError.Create(HttpContext, 503,
+                "AUTH_UNAVAILABLE", "Servicio temporalmente no disponible."));
+        }
+
         var validation = await refreshValidator.ValidateAsync(request, cancellationToken);
         if (!validation.IsValid)
             return BadRequest(ApiError.Create(HttpContext, 400, "VALIDATION_ERROR", "Solicitud inválida."));

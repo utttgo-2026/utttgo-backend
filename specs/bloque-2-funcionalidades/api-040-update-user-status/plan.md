@@ -1,29 +1,29 @@
 # API-040 — Cambiar estado de cuenta de usuario · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA explícitamente para API-040, 2026-11-25 (registro en `memoria.md`; cierre técnico pendiente).
 
 ## Autoridad y alcance
 
-[Constitución](../../../docs/constitution.md) → [spec](spec.md) → plan → [task](task.md). Alcance: `PATCH /api/v1/admin/users/{userId}/status` para suspender/reactivar una cuenta; actor Admin local activo, sin auto-operación, cambio de rol, borrado ni listado. El contrato es candidato y no autoriza código.
+[Constitución](../../../docs/constitution.md) → [spec](spec.md) → plan → [task](task.md). Alcance: `PATCH /api/v1/admin/users/{userId}/status` para suspender/reactivar una cuenta; actor Admin local activo, sin auto-operación, cambio de rol, borrado ni listado. El contrato fue aprobado el 2026-11-25 según [memoria](../../../memoria.md); la aprobación no acredita ejecución de pruebas ni cierra el riesgo de efectos parciales.
 
 ## Arquitectura existente
 
-`src/UTTTGO.Api/Modules/Admin/` solo implementa el lector de API-039; no existe mutación API-040 ni contrato de escritura administrativa. Identity es dueño de `users` y sesiones; Admin no accede a sus colecciones. Redis ya es la frontera de blacklist JWT y rate limit. El login debe consultar el estado local antes de emitir sesión; el diseño concreto de esa integración permanece pendiente.
+`src/UTTTGO.Api/Modules/Admin/` contiene `AdminUsersStatusController`, `AdminUserStatusService`, contratos, validador y adaptadores para API-040. Identity es dueño de `users` y sesiones; Admin consume su escritor mediante interfaz. Redis es frontera de revocación y rate limit. El plan siguiente conserva pasos históricos «previstos» para trazabilidad, no describe archivos ausentes ni concede permiso de edición.
 
 ## Componentes involucrados
 
 | Capa | Componente actual o previsto | Responsabilidad y fuente |
 |---|---|---|
-| API | `Modules/Admin/Controllers/AdminUsersStatusController.cs` (previsto) | PATCH y mapeo al contrato único de error. |
-| DTO/validador | `AdminUserStatusRequest` y `AdminUserStatusRequestValidator` (previstos) | Cuerpo cerrado y `Active/Suspended`. |
-| Aplicación | `Modules/Admin/Application/AdminUserStatusService.cs` (previsto) | Autorizar actor, validar objetivo y orquestar resultado. |
-| Identity | `IAdminUserStatusWriter` + contrato de revocación (previstos) | Escribir estado y revocar sesiones detrás del dueño de `users`. |
+| API | `Modules/Admin/Controllers/AdminUsersStatusController.cs` (existente) | PATCH y mapeo al contrato único de error. |
+| DTO/validador | `AdminUserStatusRequest` y `AdminUserStatusRequestValidator` (existentes) | Cuerpo cerrado y `Active/Suspended`. |
+| Aplicación | `Modules/Admin/Application/AdminUserStatusService.cs` (existente) | Autorizar actor, validar objetivo y orquestar resultado. |
+| Identity | `IAdminUserStatusWriter` + contrato de revocación (existentes) | Escribir estado y revocar sesiones detrás del dueño de `users`. |
 | Redis | Blacklist `revoked:{jti}` y rate limit compartido | TTL hasta `exp`; fallos de seguridad fail-closed. |
-| Auditoría | Componente/colección del dueño por determinar | Actor, objetivo, transición, UTC y `correlationId`; sin éxito si falla. |
+| Auditoría | `IAdminUserStatusAudit` y colección `adminUserStatusAuditLogs` | Actor, objetivo, transición, UTC y `correlationId`; sin éxito si falla, aunque puede quedar estado parcial. |
 
 ## Secuencia técnica
 
-Controller → validar JSON cerrado → validar JWT/blacklist → cargar perfil local del actor y exigir `Admin` + `Active` → rechazar cuenta propia → rate limit → consultar objetivo y estado mediante contrato de Identity → validar destino permitido y mismo estado → coordinar escritura y revocación de sesiones al suspender → persistir auditoría → responder `200`. Redis, Identity, MongoDB o auditoría caídos producen `503`; rate limit excedido produce `429`; no se publica cambio parcial. Reactivar habilita login nuevo, no tokens ya revocados. Orden atómico/transaccional exacto: pendiente.
+El servicio implementado autentica al actor, exige `Admin` + `Active`, rechaza self-target, aplica rate limit, consulta objetivo y escribe estado. Al suspender, revoca sesiones, elimina tokens y pausa productos; finalmente audita y responde `200`. Fallos se traducen a `503`, pero una excepción tras escribir puede dejar efectos parciales: la garantía histórica «sin parcialidad» requiere decisión explícita de recuperación/consistencia, no está demostrada. Reactivar no restaura tokens ni publicaciones.
 
 ## Componentes reutilizables del Bloque 1
 
@@ -41,7 +41,7 @@ Controller → validar JSON cerrado → validar JWT/blacklist → cargar perfil 
 
 ## Orden de implementación
 
-DEV-API040-01 ratifica DTO, estados, códigos, sesiones, login y consistencia; DEV-API040-02 publica Identity y endpoint; DEV-API040-03 implementa guardas, revocación y auditoría; DEV-API040-04 prueba ADMS-01..07; DEV-API040-05 valida AC-005/AC-009 en servicios no productivos. Ninguna tarea de código está READY.
+El orden histórico DEV-API040-01..05 se conserva en [task](task.md); el contrato funcional quedó aprobado en memoria el 2026-11-25 y los componentes del flujo existen. Las tareas siguen BLOCKED para acreditar su cierre individual y resolver consistencia entre módulos; ninguna tarea de código se declara READY por esta conciliación.
 
 ## Dependencias y bloqueos
 

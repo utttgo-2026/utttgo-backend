@@ -2,7 +2,7 @@
 
 Estado de aprobación: APROBADA; implementación completada 2026-11-23
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: APROBADA por autorización explícita del propietario 2026-11-23
 
 ## Autoridad y alcance
 

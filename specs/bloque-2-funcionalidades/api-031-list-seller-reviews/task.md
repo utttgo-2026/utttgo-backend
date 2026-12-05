@@ -14,10 +14,10 @@ Contrato ratificado: listado público, paginación 1/20 máximo 50, orden establ
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción posterior; resultado esperado; prueba/comando y evidencia de finalización | Estado |
 |---|---|---|---|
-| DEV-API031-01 · DOCUMENTAL ratificar listado | API-031, LIST-01..04 | Autorización explícita y contrato mínimo registrado en esta ficha. | DONE |
-| DEV-API031-02 · IMPLEMENTACION lectura paginada | API-031, LIST-01/02/03 | Controller, validator, filtro Mongo, índice, proyección y DI. | DONE |
-| DEV-API031-03 · INTEGRACION métricas legítimas | RF-08/RF-V12 Catalog, LIST-02/04 | Interfaces `ISellerRatingsReader`/`IProductRatingsReader`, promedio y desglose desde Reviews. | DONE |
-| DEV-API031-04 · QA_TECNICA privacidad/fallos | API-031, LIST-01..04 | Pruebas unitarias, integración, seguridad y OpenAPI. | DONE |
+| DEV-API031-01 · DOCUMENTAL ratificar listado | API-031, LIST-01..04 | **Hecho**: autorización explícita y contrato mínimo registrados en [spec](spec.md); evidencia documental, sin cierre de pruebas externas. | DONE |
+| DEV-API031-02 · IMPLEMENTACION lectura paginada | API-031, LIST-01/02/03 | **Hecho**: Controller, validator, filtro Mongo, índice, proyección y DI. Evidencia de código en `Modules/Reviews/`. | DONE |
+| DEV-API031-03 · INTEGRACION métricas legítimas | RF-08/RF-V12 Catalog, LIST-02/04 | **Hecho**: interfaces `ISellerRatingsReader`/`IProductRatingsReader`, promedio y desglose desde Reviews. Evidencia en `Modules/Reviews/`. | DONE |
+| DEV-API031-04 · QA_TECNICA privacidad/fallos | API-031, LIST-01..04 | **Hecho**: pruebas unitarias, integración, seguridad y OpenAPI; evidencia de suites locales sin producción en [resultados](../../../docs/evaluation/test-results.md). | DONE |
 
 ## Guía de ejecución con OpenCode
 

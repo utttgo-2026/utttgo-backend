@@ -46,12 +46,29 @@ public sealed class RefreshEndpointTests
             .And.Contain("La sesión fue reemplazada por un inicio de sesión más reciente.");
     }
 
-    private static WebApplicationFactory<Program> Factory(IRefreshService service) =>
+    [Fact]
+    public async Task RefreshRateLimitReturnsTooManyRequests()
+    {
+        using var client = Factory(new RefreshStub(new RefreshResult(RefreshOutcome.Success)),
+            new TestRateLimitGate(false)).CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "refresh" });
+
+        response.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+    }
+
+    private static WebApplicationFactory<Program> Factory(IRefreshService service, IAuthRateLimitGate? rateLimit = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IRefreshService>();
+            services.RemoveAll<IAuthRateLimitGate>();
             services.AddSingleton(service);
+            services.AddSingleton(rateLimit ?? new TestRateLimitGate(true));
         }));
+
+    private sealed class TestRateLimitGate(bool allowed) : IAuthRateLimitGate
+    {
+        public Task<bool> IsAllowedAsync(CancellationToken cancellationToken) => Task.FromResult(allowed);
+    }
 
     private sealed class RefreshStub(RefreshResult result) : IRefreshService
     {

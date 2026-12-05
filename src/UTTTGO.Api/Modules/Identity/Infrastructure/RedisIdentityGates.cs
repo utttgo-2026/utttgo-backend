@@ -34,6 +34,8 @@ public sealed class RedisAuthRateLimitGate(RedisRateLimiter limiter, IHttpContex
         if (context.Request.Path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase) &&
             context.Items[LoginRateLimitPartitionFilter.EmailKey] is string email && email.Length > 0)
             return limiter.IsAllowedAsync(("auth-login-ip", ip), ("auth-login-email", email));
+        if (context.Request.Path.Equals("/api/v1/auth/refresh", StringComparison.OrdinalIgnoreCase))
+            return limiter.IsAllowedAsync(("auth-refresh-ip", ip));
 
         throw new InvalidOperationException("Authentication rate limit partition unavailable.");
     }

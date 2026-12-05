@@ -14,10 +14,10 @@ La implementación REST y la retención TTL están READY para verificación CI; 
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción exacta; resultado esperado; prueba/comando y evidencia | Estado |
 |---|---|---|---|
-| DEV-API038-01 · DOCUMENTAL ratificar contrato de envío | API-038, MSGS-01/02/03/05; `spec.md`, `plan.md`, `task.md` | Contrato ratificado: `{content}`, 1..1000, `Idempotency-Key`, `404` tercero y `409` cierre. | DONE |
-| DEV-API038-02 · IMPLEMENTACION servicio y repositorio | API-038, MSGS-01/05; `Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs`, `Modules/Chat/Application/ChatService.cs` | Persistencia con clave de idempotencia e interfaz de Orders. | DONE |
-| DEV-API038-03 · IMPLEMENTACION endpoint protegido | API-038, MSGS-01/02/03; `Modules/Chat/Controllers/OrderMessagesController.cs`, `src/UTTTGO.Api/Program.cs` | POST con participación verificada, sanitización y rechazo de pedido cerrado. | DONE |
-| DEV-API038-04 · QA_TECNICA escenarios, tasa y fallos | API-038, MSGS-01..05; suites Unit/Integration/Security, `ChatMongoIndexesIntegrationTests` | Build Release, format, suites y definición real del índice TTL verificadas con Docker activo. | DONE |
+| DEV-API038-01 · DOCUMENTAL ratificar contrato de envío | API-038, MSGS-01/02/03/05; `spec.md`, `plan.md`, `task.md` | **Hecho**: contrato ratificado en [spec](spec.md): `{content}`, 1..1000, `Idempotency-Key`, `404` tercero y `409` cierre. | DONE |
+| DEV-API038-02 · IMPLEMENTACION servicio y repositorio | API-038, MSGS-01/05; `Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs`, `Modules/Chat/Application/ChatService.cs` | **Hecho**: persistencia con clave de idempotencia e interfaz de Orders; evidencia en `Modules/Chat/`. | DONE |
+| DEV-API038-03 · IMPLEMENTACION endpoint protegido | API-038, MSGS-01/02/03; `Modules/Chat/Controllers/OrderMessagesController.cs`, `src/UTTTGO.Api/Program.cs` | **Hecho**: POST con participación verificada, sanitización y rechazo de pedido cerrado; evidencia en controlador de Chat. | DONE |
+| DEV-API038-04 · QA_TECNICA escenarios, tasa y fallos | API-038, MSGS-01..05; suites Unit/Integration/Security, `ChatMongoIndexesIntegrationTests` | **Hecho**: build, format, suites y definición del índice TTL verificadas previamente con Docker activo; evidencia de corte local en [resultados](../../../docs/evaluation/test-results.md), no AWS. | DONE |
 
 ## Guía de ejecución con OpenCode
 

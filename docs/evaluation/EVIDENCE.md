@@ -32,17 +32,21 @@ Limitaciones:
 ## 2. Endpoints del OpenAPI
 
 Fuente: `docs/openapi/media-catalog-pr33.json`, `openapi: 3.1.1`, servidor
-declarado `https://3.129.142.54.nip.io`. La lista se extrajo de la propiedad
-`paths` del archivo; contiene 43 rutas y 51 operaciones.
+declarado `https://3.129.142.54.nip.io`. La propiedad `paths` del archivo
+contiene **42 rutas distintas y 50 operaciones HTTP**, incluida `GET /health`.
+El código expone además `GET /openapi` (UI) y `GET /openapi/v1.json`
+(`Program.cs`, `MapGet` y `MapOpenApi`): **44 rutas y 52 operaciones** si se
+incluyen ambas rutas operativas. Esas dos no están dentro de `paths` del
+snapshot; ninguna cifra corresponde a las 42 fichas funcionales del Excel.
 
 `Sí` significa que existe una ficha o fuente SDD identificable en el checkout.
 `No` significa que no se encontró una ficha funcional específica; no implica que
-la ruta sea inválida. `/openapi` y `/health` son operacionales, no fichas API
-del inventario funcional.
+la ruta sea inválida. `/openapi`, `/openapi/v1.json` y `/health` son operacionales,
+no fichas API del inventario funcional. La tabla incluye las 42 rutas del JSON
+y, señaladas aparte, las dos rutas operativas no incluidas en ese JSON.
 
 | Ruta OpenAPI | Métodos | Spec/fuente SDD | Estado de spec |
 |---|---|---|---|
-| `/openapi` | GET | Operacional | No aplica |
 | `/health` | GET | `specs/cross-cutting/api-health-probe/spec.md` | Sí |
 | `/api/v1/sellers/activation-requests` | POST | `api-009-seller-activation` | Sí |
 | `/api/v1/sellers/me` | GET, PATCH | DEC-019.d; `api-010-update-seller-profile` para PATCH | Sí, fuente DEC/ficha |
@@ -85,6 +89,13 @@ del inventario funcional.
 | `/api/v1/admin/users` | GET | `api-039-list-users` | Sí |
 | `/api/v1/admin/users/{userId}/status` | PATCH | `api-040-update-user-status` | Sí |
 | `/api/v1/admin/reports/weekly` | GET | `api-042-weekly-reports` | Sí |
+
+Rutas operativas adicionales del host, **fuera de `paths` del snapshot**:
+
+| Ruta operativa | Método | Fuente de verdad |
+|---|---|---|
+| `/openapi` | GET | `src/UTTTGO.Api/Program.cs` (`MapGet`) |
+| `/openapi/v1.json` | GET | `src/UTTTGO.Api/Program.cs` (`MapOpenApi`) |
 
 ## 3. CI y CD
 
@@ -196,8 +207,12 @@ Comando ejecutado con el árbol limpio:
 python scripts/validate-sdd-atomic.py
 ```
 
-Resultado real: **44 fichas; 169 errores**. No se corrigieron automáticamente
-durante esta preparación. Las fichas afectadas observadas incluyen:
+Resultado del corte original (antes de la conciliación documental de esta
+rama): **44 fichas; 169 errores**. No se corrigieron automáticamente
+durante aquella preparación. El corte actual de esta rama es **44 fichas;
+63 errores**, aún con salida no exitosa; ver
+[`sdd-validation-dic4.md`](sdd-validation-dic4.md). Las fichas afectadas
+observadas en el corte original incluyen:
 
 - `api-003-logout`: estado operativo, referencias y dependencias DEV inconsistentes.
 - `api-005-delete-users-me`: secciones obligatorias, estado y forma de tablas.
@@ -238,9 +253,11 @@ prueba productiva.
 
 ## Conclusión
 
-La evidencia real disponible confirma suites locales verdes, un OpenAPI local con
-51 operaciones, HTTPS GET `/health` `200` y gzip para OpenAPI. No confirma un
+La evidencia real disponible confirma suites locales verdes, un snapshot OpenAPI
+local con 50 operaciones (52 contando las dos rutas operativas fuera del JSON),
+HTTPS GET `/health` `200` y gzip para OpenAPI. No confirma un
 run CI/CD remoto actual, TLS validado sin `-k`, ni integraciones externas
-completas. El validador SDD queda rojo con 169 errores documentales conocidos.
+completas. El validador SDD sigue rojo: **169 errores en el corte original,
+63 pendientes en esta rama**; ninguna cifra implica certificación.
 No se declara certificación ni cumplimiento de seguridad por la sola presencia
 de estos resultados.
