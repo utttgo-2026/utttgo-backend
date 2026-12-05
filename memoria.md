@@ -479,3 +479,7 @@ dos secrets AWS del environment `production`. Solo `build_image` conserva
 El runner necesita instalar Terraform antes de validar la IaC. El contrato
 OpenAPI de refresh incluye `429` por cuota agotada. `RefreshQuotaTests` prueba
 la partición por IP, `Retry-After` y la selección de políticas con Redis local.
+
+CI #330 (API-039): el token ficticio `jwt` podía coincidir con letras del
+`correlationId`. La prueba usa un marcador con puntos y sigue comprobando que
+el token enviado no aparezca en ninguna parte de la respuesta.
