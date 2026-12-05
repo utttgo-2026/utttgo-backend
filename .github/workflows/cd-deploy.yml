@@ -13,10 +13,7 @@ name: CD-Deploy Backend (EC2)
 # el contenido de infra/ssm/deploy.sh del commit objetivo). El puerto 22 del
 # Security Group permanece cerrado (DEC-020).
 #
-# CD-1 autentica en AWS mediante GitHub OIDC. El ARN del rol no es secreto y se
-# configura como variable del environment production: AWS_DEPLOY_ROLE_ARN.
-# El método legacy con AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY queda comentado
-# hasta validar OIDC en producción.
+# CD-1 usa los secrets del environment production para autenticar el despliegue.
 on:
   workflow_run:
     workflows: ['CI-1 Backend (local doubles)']
@@ -26,7 +23,6 @@ on:
 # firma keyless de Cosign; packages: write solo en el job que publica GHCR.
 permissions:
   contents: read
-  id-token: write
 
 # Nunca cancelar un despliegue en curso: dos despliegues simultaneos se contradicen.
 concurrency:
@@ -165,37 +161,19 @@ jobs:
     permissions:
       contents: read
       packages: read
-      id-token: write
     environment:
       name: production
       url: ${{ vars.PRODUCTION_BASE_URL }}
     steps:
-      - name: Configurar credenciales AWS mediante OIDC
+      - name: Configurar credenciales AWS de production
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
-          role-session-name: github-actions-cd-${{ github.run_id }}
 
-      - name: Comprobar identidad AWS OIDC
-        env:
-          AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${AWS_DEPLOY_ROLE_ARN:-}" ]; then
-            echo "Falta la variable AWS_DEPLOY_ROLE_ARN del environment production." >&2
-            exit 1
-          fi
-          aws sts get-caller-identity --query 'Arn' --output text
-
-      # LEGACY FALLBACK: no activar hasta que OIDC falle y exista aprobación
-      # explícita. Después de validar OIDC en producción, eliminar este bloque
-      # y revocar las claves del usuario IAM legacy.
-      # - name: Comprobar credenciales AWS legacy
-      #   env:
-      #     AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      #     AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      #   run: aws sts get-caller-identity --query 'User.UserName' --output text
+      - name: Comprobar identidad AWS
+        run: aws sts get-caller-identity > /dev/null
 
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -350,7 +328,7 @@ jobs:
           mkdir -p ci-evidence
           {
             printf 'CD backend UTTT-GO\n'
-            printf 'Transporte: AWS Systems Manager (send-command) con rol GitHub OIDC de privilegio minimo\n'
+            printf 'Transporte: AWS Systems Manager (send-command)\n'
             printf 'SHA objetivo: %s\n' "$TARGET_SHA"
             printf 'SHA desplegado (git rev-parse HEAD en la instancia): %s\n' "${DEPLOYED_SHA:-no verificable}"
             printf 'Imagen: %s\n' "${API_IMAGE:-no publicada}"

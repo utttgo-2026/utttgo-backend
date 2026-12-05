@@ -467,3 +467,9 @@ credenciales.
   `fmt/validate` raíz y bootstrap correctos; unitarias `440/440`, integración
   `329/329` y seguridad `199/199`. No se ejecutó `terraform apply` ni se
   modificó infraestructura real.
+
+## CD-1: fallback autorizado 2026-12-05
+
+Ante la ausencia del rol OIDC en la cuenta de destino, el job `deploy` usa los
+dos secrets AWS del environment `production`. Solo `build_image` conserva
+`id-token: write` para Cosign. La autenticación se comprobará en el próximo CD.
