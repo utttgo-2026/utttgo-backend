@@ -473,3 +473,9 @@ credenciales.
 Ante la ausencia del rol OIDC en la cuenta de destino, el job `deploy` usa los
 dos secrets AWS del environment `production`. Solo `build_image` conserva
 `id-token: write` para Cosign. La autenticación se comprobará en el próximo CD.
+
+## CI-1 #328
+
+El runner necesita instalar Terraform antes de validar la IaC. El contrato
+OpenAPI de refresh incluye `429` por cuota agotada. `RefreshQuotaTests` prueba
+la partición por IP, `Retry-After` y la selección de políticas con Redis local.

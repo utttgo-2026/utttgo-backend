@@ -454,6 +454,11 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Install Terraform CLI
+        uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: '1.17.0'
+          terraform_wrapper: false
       - name: Validate Terraform when infrastructure changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
