@@ -230,6 +230,7 @@ jobs:
           output: ci-evidence/trivy-results.sarif
           scanners: vuln,secret
           severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
           exit-code: '1'
           ignore-unfixed: true
       - name: Trivy diagnostic summary (all HIGH/CRITICAL findings)
