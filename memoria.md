@@ -62,6 +62,34 @@ credenciales.
 
 ## Pendientes
 
+- Revisión puntual previa a PR 2026-12-04: SDD 67 → 63 errores, solo
+  cuatro criterios locales verificables de API-018; los estados históricos
+  quedan intactos. API-040 mantiene garantía aprobada sin mutación parcial,
+  aún no acreditada tras escritura; API-003 distingue `jti` ratificado del
+  identificador real y el intento Supabase sin garantía; API-005 intenta
+  Supabase dentro del lease. `docs/evaluation/EVIDENCE.md` separa 169
+  originales/63 actuales; detalle en `docs/evaluation/sdd-validation-dic4.md`.
+- Conciliación acotada 2026-12-04 tras API-005: validador SDD 94 → 67
+  errores, API-003 14 → 0 y API-040 13 → 0; API-031/037/038 conservan
+  cuatro DONE sin evidencia individual fechada cada una. El acta API-040
+  del 2026-11-25 respalda APROBADA; el flujo Admin puede dejar efecto
+  parcial antes de `503`, pendiente decisión de consistencia. API-003
+  requiere resolver `jti` obligatorio frente a `session_id`/`jti`/hash.
+  Detalle y otros bloqueos: `docs/evaluation/sdd-validation-dic4.md`.
+- Continuación API-005 (2026-12-04, misma rama/corte): conciliados
+  `spec.md`/`plan.md`/`task.md` con controlador, servicio, worker y pruebas
+  presentes; validador 44 → 0 en API-005 y 138 → 94 global, aún rojo.
+  Se preservan estados históricos; solo DEV-API005-01 tiene DONE con fecha
+  y artefacto en control, los otros cierres quedan bloqueados por evidencia
+  individual. Ratificación de fallback `iat`, BR-011/DEC-003 datos compartidos
+  y destino de productos `Paused` quedan para el equipo; ver
+  `docs/evaluation/sdd-validation-dic4.md`.
+- Conciliación SDD de `eval/hardening-dic4` 2026-12-04, base `1c0a084`:
+  `python scripts/validate-sdd-atomic.py` baja de 169 a 138 errores en 44
+  fichas, sin nuevos errores; quedan divergencias de aprobación/evidencia y
+  propuestas bloqueadas. `docs/evaluation/EVIDENCE.md` distingue 42 rutas/50
+  operaciones en el snapshot y dos rutas OpenAPI operativas adicionales.
+  Causas por ficha y decisiones pendientes: `docs/evaluation/sdd-validation-dic4.md`.
 - Conciliación documental 2026-12-02: `media-confirm` y `media-get-asset`
   registran rutas funcionalmente comunicadas; `product-delete-proposal`
   permanece bloqueada y no autoriza código.

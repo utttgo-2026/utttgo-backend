@@ -1,7 +1,7 @@
 # API-030 — Crear reseña vinculada a pedido · spec
 
 Estado de aprobación de la ficha: APROBADA por autorización explícita del propietario 2026-11-23
-Estado operativo: IMPLEMENTED
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 

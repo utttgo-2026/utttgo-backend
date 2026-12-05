@@ -14,10 +14,10 @@ La implementación REST y la retención TTL están READY para verificación CI; 
 
 | ID · tipo y objetivo | Requisito/escenario; archivos permitidos | Dependencias; acción exacta; resultado esperado; prueba/comando y evidencia | Estado |
 |---|---|---|---|
-| DEV-API037-01 · DOCUMENTAL ratificar contrato de lectura | API-037, MSGL-01..03/05; `spec.md`, `plan.md`, `task.md` | Contrato ratificado: paginación, DTO, `404` ante tercero y almacenamiento Mongo; purga posterior separada. | DONE |
-| DEV-API037-02 · IMPLEMENTACION modelo y repositorio | API-037, MSGL-01/03/05; `Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs`, `Modules/Chat/Application/ChatService.cs` | Almacén `orderMessages`, índices de orden e idempotencia y contrato de Orders publicados. | DONE |
-| DEV-API037-03 · IMPLEMENTACION endpoint protegido | API-037, MSGL-01/02/04; `Modules/Chat/Controllers/OrderMessagesController.cs`, `src/UTTTGO.Api/Program.cs` | GET con participación verificada y respuesta paginada sin campos ajenos. | DONE |
-| DEV-API037-04 · QA_TECNICA escenarios y fallos | API-037, MSGL-01..05; suites Unit/Integration/Security, `ChatMongoIndexesIntegrationTests` | Build Release, format, suites y definición real del índice TTL verificadas con Docker activo. | DONE |
+| DEV-API037-01 · DOCUMENTAL ratificar contrato de lectura | API-037, MSGL-01..03/05; `spec.md`, `plan.md`, `task.md` | **Hecho**: contrato ratificado en [spec](spec.md): paginación, DTO, `404` ante tercero y almacenamiento Mongo; purga posterior separada. | DONE |
+| DEV-API037-02 · IMPLEMENTACION modelo y repositorio | API-037, MSGL-01/03/05; `Modules/Chat/Infrastructure/MongoOrderMessageRepository.cs`, `Modules/Chat/Application/ChatService.cs` | **Hecho**: almacén `orderMessages`, índices e idempotencia y contrato de Orders publicados; evidencia en `Modules/Chat/`. | DONE |
+| DEV-API037-03 · IMPLEMENTACION endpoint protegido | API-037, MSGL-01/02/04; `Modules/Chat/Controllers/OrderMessagesController.cs`, `src/UTTTGO.Api/Program.cs` | **Hecho**: GET con participación verificada y respuesta paginada sin campos ajenos; evidencia en controlador de Chat. | DONE |
+| DEV-API037-04 · QA_TECNICA escenarios y fallos | API-037, MSGL-01..05; suites Unit/Integration/Security, `ChatMongoIndexesIntegrationTests` | **Hecho**: build, format, suites y definición del índice TTL verificadas previamente con Docker activo; evidencia de corte local en [resultados](../../../docs/evaluation/test-results.md), no AWS. | DONE |
 
 ## Guía de ejecución con OpenCode
 

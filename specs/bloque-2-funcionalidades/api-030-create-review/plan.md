@@ -1,6 +1,6 @@
 # API-030 — Crear reseña vinculada a pedido · plan
 
-Estado de aprobación de la ficha: APROBADA; implementación completada 2026-11-23
+Estado de aprobación de la ficha: APROBADA por autorización explícita del propietario 2026-11-23
 
 ## Autoridad y alcance
 

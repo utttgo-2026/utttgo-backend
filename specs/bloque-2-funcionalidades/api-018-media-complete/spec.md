@@ -1,7 +1,7 @@
 # API-018 — Completar subida y moderar imagen · spec
 
 Estado de aprobación de la ficha: PENDIENTE
-Estado operativo: IMPLEMENTED_LOCAL_CANDIDATE
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 

@@ -1,6 +1,9 @@
 # Media — Confirmar asset · plan
 
-Estado de aprobación de la ficha: APROBACIÓN FUNCIONAL COMUNICADA
+Estado de aprobación de la ficha: PENDIENTE
+
+La aprobación funcional comunicada no equivale a aprobación integral de esta ficha;
+seguridad, infraestructura y despliegue siguen pendientes según [spec](spec.md).
 
 1. Validar sesión, rate limit y propiedad local.
 2. Leer el asset `PendingUpload` desde `mediaAssets` y verificar HEAD contra el

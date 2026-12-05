@@ -8,16 +8,16 @@ Estado de aprobación de la ficha: APROBADA por instrucción del propietario, 20
 
 ## Arquitectura existente
 
-Dueño Identity. Reutilizar gate JWT de API-002/004 y `RedisJwtGate`; falta escritor Redis y acción en `AuthController`. No duplicar `users` ni repositorios de Sellers.
+Dueño Identity. La ruta en `AuthController`, `LogoutService`, el gate JWT y el escritor `RedisJwtRevocationStore` existen en el corte actual. El plan histórico asumía que faltaban; la presencia de código no acredita cierre de pruebas ni resuelve el identificador de revocación diferente del `jti` exigido en el acta. No duplicar `users` ni repositorios de Sellers.
 
 ## Componentes involucrados
 
 | Capa | Componente | Responsabilidad |
 |---|---|---|
-| Controller | `src/UTTTGO.Api/Modules/Identity/Controllers/AuthController.cs` | Añadir POST logout después de aprobación. |
-| Aplicación | `src/UTTTGO.Api/Modules/Identity/Application/LogoutService.cs` (nuevo) | Validar token, coordinar revocación e informar resultado. |
-| Infraestructura | `src/UTTTGO.Api/Modules/Identity/Infrastructure/RedisJwtGate.cs`, adaptador escritor nuevo | SET `revoked:{jti}` TTL hasta `exp` compartido. |
-| Proveedor | `SupabaseAuthClient.cs` | Solo si acta exige revocación de refresh; no asumir interfaz. |
+| Controller | `src/UTTTGO.Api/Modules/Identity/Controllers/AuthController.cs` | POST logout ya expuesto. |
+| Aplicación | `src/UTTTGO.Api/Modules/Identity/Application/LogoutService.cs` | Valida token, coordina revocación e informa resultado; inspeccionar tratamiento del proveedor. |
+| Infraestructura | `src/UTTTGO.Api/Modules/Identity/Infrastructure/RedisJwtRevocationStore.cs`, `Application/JwtRevocationIdentifier.cs` | Revocación compartida TTL hasta `exp`; `session_id`/`jti`/hash requiere conciliación con acta. |
+| Proveedor | `ISupabaseSessionRevoker` | El servicio lo invoca; su alcance real y errores requieren prueba y acuerdo con Identity. |
 
 ## Secuencia técnica
 
@@ -31,12 +31,12 @@ Validar Bearer/JWT con gate compartido → escribir revocación Redis con `SET N
 
 | Brecha | Ruta | Cambio condicionado |
 |---|---|---|
-| LOG-01 | `src/UTTTGO.Api/Modules/Identity/Controllers/AuthController.cs`, `Application/LogoutService.cs`, `Infrastructure/RedisJwtGate.cs` | Acción, servicio/escritor con TTL y DI tras acta. |
-| LOG-02/03 | `tests/UtttGo.UnitTests/LogoutServiceTests.cs`, `tests/UtttGo.IntegrationTests/LogoutEndpointTests.cs`, `tests/UtttGo.SecurityTests/LogoutSecurityTests.cs` | Nuevas pruebas; no existen actualmente. |
+| LOG-01 | `src/UTTTGO.Api/Modules/Identity/Controllers/AuthController.cs`, `Application/LogoutService.cs`, `Infrastructure/RedisJwtRevocationStore.cs` | Archivos existentes; ratificar diferencia de identificador antes del cierre. |
+| LOG-02/03 | `tests/UtttGo.UnitTests/LogoutServiceTests.cs`, `tests/UtttGo.IntegrationTests/LogoutEndpointTests.cs`, `tests/UtttGo.SecurityTests/LogoutSecurityTests.cs` | Pruebas existentes; falta evidencia individual fechada y prueba de la discrepancia `jti`. |
 
 ## Orden de implementación
 
-DEV-API003-01 queda resuelta por la aprobación del propietario; DEV-API003-02 crea escritor y ruta; DEV-API003-03 verifica Redis y seguridad en contenedores no productivos; DEV-API003-04 no aplica porque no se implementa refresh. No crear alias.
+DEV-API003-01 tiene autorización funcional fechada; DEV-API003-02 y 03 tienen código y pruebas presentes, pero falta acreditar el comportamiento aprobado y resultados individuales fechados. DEV-API003-04 permanece bloqueada hasta definir alcance de integración con móvil/proveedor; no se implementa refresh por inferencia. No crear alias.
 
 ## Dependencias y bloqueos
 
