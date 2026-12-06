@@ -119,14 +119,21 @@ public sealed class AccountDeletionOperationIndexes(MongoStore store, IOptions<M
         try
         {
             var collection = store.Database.GetCollection<AccountDeletionOperationDocument>("accountDeletionOperations");
-            await collection.Indexes.CreateManyAsync([
-                new CreateIndexModel<AccountDeletionOperationDocument>(
-                    Builders<AccountDeletionOperationDocument>.IndexKeys.Ascending(x => x.OperationId),
-                    new CreateIndexOptions { Unique = true, Name = "operation_id_unique" }),
-                new CreateIndexModel<AccountDeletionOperationDocument>(
-                    Builders<AccountDeletionOperationDocument>.IndexKeys.Ascending(x => x.Status)
-                        .Ascending(x => x.UpdatedAt).Ascending(x => x.CreatedAt),
-                    new CreateIndexOptions { Name = "recovery_queue" })], cancellationToken);
+            var keys = Builders<AccountDeletionOperationDocument>.IndexKeys;
+            await collection.Indexes.CreateOneAsync(new CreateIndexModel<AccountDeletionOperationDocument>(
+                keys.Ascending(x => x.OperationId), new CreateIndexOptions { Unique = true, Name = "operation_id_unique" }),
+                cancellationToken: cancellationToken);
+
+            // Earlier deployments used the same name for two different key patterns.
+            // Reuse the three-field index if present; never drop the two-field index.
+            var recoveryKeys = keys.Ascending(x => x.Status).Ascending(x => x.UpdatedAt).Ascending(x => x.CreatedAt);
+            var pattern = recoveryKeys.Render(new(collection.DocumentSerializer, collection.Settings.SerializerRegistry));
+            using var cursor = await collection.Indexes.ListAsync(cancellationToken);
+            var indexes = await cursor.ToListAsync(cancellationToken);
+            var name = indexes.Any(i => i["name"] == "recovery_queue" && i["key"].Equals(pattern))
+                ? "recovery_queue" : "recovery_queue_v2";
+            await collection.Indexes.CreateOneAsync(new CreateIndexModel<AccountDeletionOperationDocument>(
+                recoveryKeys, new CreateIndexOptions { Name = name }), cancellationToken: cancellationToken);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {

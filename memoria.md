@@ -488,3 +488,8 @@ CD #325: el pull terminó y Compose informó dos API no saludables antes de
 arrancar Nginx. Producción exige `MONGODB_URI` antes de recrear el stack,
 concede 90 s de gracia para el arranque y muestra solo estado, salud y código
 de salida si Compose falla. La causa en EC2 requiere evidencia del proceso.
+
+CD de `c698c22`: la evidencia de CloudWatch confirmó un conflicto de nombre en
+`accountDeletionOperations.recovery_queue`. Se conserva el índice histórico
+`Status, CreatedAt` y se crea `recovery_queue_v2` para `Status, UpdatedAt,
+CreatedAt`; si la definición actual ya usa el nombre anterior, se reutiliza.
