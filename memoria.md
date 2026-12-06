@@ -524,3 +524,37 @@ nueva e índice equivalente; las definiciones incompatibles detuvieron ambos.
   y el verificador final ahora aceptan ese alias solo si es equivalente al
   índice compuesto único. Comprobar también TTL, 2/2 sanas y HTTPS 200 en el
   siguiente CD; este diagnóstico no acredita que producción esté recuperada.
+
+## Guía rápida de incidentes CI/CD y cierre del CD #333
+
+Empezar por el **primer paso que falló**, su SHA y su ventana UTC. Un error
+posterior en `quality-gate`, `test_summary.py` o la recopilación de evidencia
+puede ser consecuencia del primero.
+
+| Señal | Dónde revisar y cómo resolver |
+|---|---|
+| Trivy termina con `exit 1` y dice `Building SARIF report with all severities` | En `ci-1.yml`, usar `limit-severities-for-sarif: true` junto a `severity: CRITICAL,HIGH`. Si vuelve a fallar, revisar los hallazgos del SARIF del mismo run e imagen antes de atribuirlo al filtro. |
+| `terraform: command not found` (127) | Instalar la CLI en el runner antes de `fmt -check` y `validate`. Inicializar con `-backend=false`; validar los módulos raíz y `bootstrap`. |
+| Schemathesis: `Undocumented HTTP status code` en refresh | Si la respuesta es `400` por validación o `429` por cuota, cotejar los `ProducesResponseType` del controlador y regenerar el snapshot OpenAPI. Mantener el rate limit y el check de conformidad activos. |
+| Mutación bajo el umbral o prueba de seguridad intermitente | Para Stryker, revisar los mutantes supervivientes y probar el comportamiento omitido (p. ej., cuotas por IP con Redis). En CI #330, `jwt` coincidió con parte del `correlationId`: usar un marcador ficticio con puntos y seguir comprobando todo el cuerpo. |
+| `Could not load credentials` o firma AWS incorrecta | Verificar primero qué versión del workflow se ejecutó. El anterior esperaba `vars.AWS_DEPLOY_ROLE_ARN`; el vigente lee el par de secrets del environment `production`. Si AWS rechaza la firma, el responsable comprueba el par en su fuente autorizada sin mostrarlo. |
+| Compose: `dependency failed to start`, API en `restarting` | Consultar la primera excepción de la API en `/utttgo/api/dev` durante ese intento. Comprobar presencia de `MONGODB_URI` sin volcar el entorno. Si falla `createIndexes`, identificar colección, claves, opciones y nombre: ver los casos `recovery_queue`, `categories` y `orderMessages` arriba. Aumentar la espera no corrige una definición incompatible. |
+| `Falta la variable de entorno de GitHub production: PRODUCTION_BASE_URL` | En **Settings → Environments → production → Environment variables**, definir `PRODUCTION_BASE_URL` como **variable**, con `https://3.129.142.54.nip.io` o el dominio HTTPS vigente de `TLS_DOMAIN`. No añadir `/health` ni `/api/v1`: el workflow construye la ruta del smoke test. |
+
+**Cuándo reintentar:** si solo se corrigió una variable del environment y el SHA
+ya es el correcto, usar **Re-run failed jobs**. Si cambió código, Compose o el
+workflow, se necesita un nuevo CD del SHA corregido en `main`.
+
+**Cierre verificado:** el [CD #333, intento 4](https://github.com/utttgo-2026/utttgo-backend/actions/runs/47597552815/attempts/4)
+terminó en `success` para `d1fc5b1`. Para un incidente nuevo, confirmar otra
+vez el digest esperado, las dos réplicas sanas y el `200` de `GET /health` por HTTPS.
+
+Primer lote de endpoints: `docs/traceability.md` vincula siete operaciones con
+sus casos de éxito y rechazo. Categorías Admin se verificó por HTTP contra
+MongoDB/Redis locales; refresh inválido y consulta de baja con prueba ajena
+tienen aserciones explícitas. Resultado local: 440 unitarias, 345 de integración
+y 199 de seguridad aprobadas. La ficha de refresh frente a DEC-024 sigue abierta.
+
+El equipo confirmó que Expo Go consume solo la API. La propuesta y el criterio
+E2E de dos renovaciones y logout están en `docs/traceability.md`. La suite
+verde acredita el contrato actual, no la rotación propuesta ni el logout global.

@@ -47,6 +47,15 @@ public sealed class RefreshEndpointTests
     }
 
     [Fact]
+    public async Task InvalidTokenReturnsUnauthorizedWithoutSession()
+    {
+        using var client = Factory(new RefreshStub(new RefreshResult(RefreshOutcome.Invalid))).CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "invalid-test-marker" });
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await response.Content.ReadAsStringAsync()).Should().Contain("INVALID_REFRESH_TOKEN").And.NotContain("accessToken").And.NotContain("invalid-test-marker");
+    }
+
+    [Fact]
     public async Task RefreshRateLimitReturnsTooManyRequests()
     {
         using var client = Factory(new RefreshStub(new RefreshResult(RefreshOutcome.Success)),
