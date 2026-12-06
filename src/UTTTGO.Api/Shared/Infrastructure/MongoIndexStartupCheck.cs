@@ -15,7 +15,7 @@ public sealed class MongoIndexStartupCheck(MongoStore store, IOptions<MongoOptio
         ("categories", CategoryNameIndex.Name),
         ("orders", "buyerUserId_idempotencyKey_unique"),
         ("notificationOutbox", "idempotencyKey_unique"),
-        ("orderMessages", "orderId_authorId_idempotencyKey_unique"),
+        ("orderMessages", ChatIdempotencyIndex.Name),
         ("accountDeletionOperations", "operation_id_unique"),
         ("mediaAssets", "pendingUpload_createdAt_ttl")
     ];
@@ -35,9 +35,12 @@ public sealed class MongoIndexStartupCheck(MongoStore store, IOptions<MongoOptio
             var collection = store.Database.GetCollection<BsonDocument>(group.Key);
             using var cursor = await collection.Indexes.ListAsync(cancellationToken);
             var indexes = await cursor.ToListAsync(cancellationToken);
-            missing.AddRange(group.Where(item => !(item.Collection == "categories"
-                    ? CategoryNameIndex.IsPresent(indexes)
-                    : indexes.Any(index => index["name"] == item.Index)))
+            missing.AddRange(group.Where(item => !(item.Collection switch
+            {
+                "categories" => CategoryNameIndex.IsPresent(indexes),
+                "orderMessages" => ChatIdempotencyIndex.IsPresent(indexes),
+                _ => indexes.Any(index => index["name"] == item.Index)
+            }))
                 .Select(item => $"{item.Collection}.{item.Index}"));
         }
 
