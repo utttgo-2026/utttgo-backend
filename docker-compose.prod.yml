@@ -15,6 +15,11 @@ services:
   api:
     # Production must receive an immutable GHCR digest from CD-Deploy.
     image: "${API_IMAGE:?API_IMAGE must be an immutable SHA/digest reference}"
+    environment:
+      MONGODB_URI: "${MONGODB_URI:?MONGODB_URI must be configured on the EC2}"
+    healthcheck:
+      # Allow both replicas to check/build Atlas indexes on a cold start.
+      start_period: 90s
     logging:
       driver: awslogs
       options:
