@@ -483,3 +483,8 @@ la partición por IP, `Retry-After` y la selección de políticas con Redis loca
 CI #330 (API-039): el token ficticio `jwt` podía coincidir con letras del
 `correlationId`. La prueba usa un marcador con puntos y sigue comprobando que
 el token enviado no aparezca en ninguna parte de la respuesta.
+
+CD #325: el pull terminó y Compose informó dos API no saludables antes de
+arrancar Nginx. Producción exige `MONGODB_URI` antes de recrear el stack,
+concede 90 s de gracia para el arranque y muestra solo estado, salud y código
+de salida si Compose falla. La causa en EC2 requiere evidencia del proceso.

@@ -216,6 +216,9 @@ ensure_swap
 API_IMAGE="${API_IMAGE:-ghcr.io/utttgo-2026/utttgo-api:$TARGET_SHA}"
 export API_IMAGE
 echo "Imagen a desplegar: $API_IMAGE"
+prod_compose=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
+# Check required settings before replacing containers; never render the environment.
+"${prod_compose[@]}" config --quiet
 
 if [ -n "${GHCR_TOKEN:-}" ]; then
   # El token se envia por stdin a docker login: nunca se imprime ni queda en
@@ -244,7 +247,22 @@ if [ "$firebase_credentials_valid" = "1" ] && ! docker compose run --rm --no-dep
   echo "::warning::El usuario app no puede leer las credenciales Firebase montadas; FCM queda desactivado."
 fi
 
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-build --remove-orphans --scale api=2
+report_startup_status() {
+  # Allowlist fields: full inspect/log output may include credentials or user data.
+  "${prod_compose[@]}" ps --all --format json | python3 -c '
+import json, sys
+for line in sys.stdin:
+    row = json.loads(line)
+    for item in row if isinstance(row, list) else [row]:
+        print(item.get("Name"), "state:", item.get("State"), "health:", item.get("Health"), "exit:", item.get("ExitCode"))
+' >&2 || true
+  echo "Revisar arranque de la API en CloudWatch Logs (grupo configurado, por defecto /utttgo/api/dev)." >&2
+}
+
+if ! "${prod_compose[@]}" up -d --no-build --remove-orphans --scale api=2; then
+  report_startup_status
+  exit 1
+fi
 
 deadline=$(( $(date +%s) + 240 ))
 replicas_ok=0
@@ -264,8 +282,7 @@ done
 
 if [ "$replicas_ok" != "1" ]; then
   echo "Las replicas de la API no quedaron sanas." >&2
-  docker compose ps >&2
-  echo "Los logs de los contenedores se publican en CloudWatch Logs (grupo /utttgo/api/dev); se consultan con: aws logs tail /utttgo/api/dev --since 10m" >&2
+  report_startup_status
   exit 1
 fi
 
