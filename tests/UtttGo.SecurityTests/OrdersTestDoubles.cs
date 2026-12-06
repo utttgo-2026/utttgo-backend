@@ -9,6 +9,8 @@ internal sealed class OrdersRepositoryDouble : IOrderRepository
 {
     public Dictionary<string, OrderRecord> Orders { get; } = new(StringComparer.Ordinal);
     public int CreateCalls { get; private set; }
+    public int ListForSellerCalls { get; private set; }
+    public string? LastSellerId { get; private set; }
     public bool Fail { get; set; }
 
     public Task<OrderRecord> CreateAsync(OrderRecord order, CancellationToken cancellationToken)
@@ -52,6 +54,8 @@ internal sealed class OrdersRepositoryDouble : IOrderRepository
         CancellationToken cancellationToken)
     {
         if (Fail) throw new InvalidOperationException("internal-secret");
+        ListForSellerCalls++;
+        LastSellerId = sellerId;
         var items = Orders.Values
             .Where(order => order.SellerId == sellerId)
             .Where(order => status is null || order.Status == status)
