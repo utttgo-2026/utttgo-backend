@@ -11,6 +11,8 @@ public sealed class RedisAccountSessionRevoker(IConnectionMultiplexer connection
         try
         {
             var database = connection.GetDatabase();
+            // Invalidate even an in-flight refresh; its CAS cannot recreate this key.
+            await database.KeyDeleteAsync($"session:current:{supabaseUserId}");
             var sessions = await database.HashGetAllAsync($"sessions:{supabaseUserId}");
             foreach (var session in sessions)
             {

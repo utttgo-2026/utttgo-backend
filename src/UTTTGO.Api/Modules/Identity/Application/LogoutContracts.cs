@@ -22,5 +22,6 @@ public interface IJwtRevocationStore
 
 public interface ISupabaseSessionRevoker
 {
+    Task<bool> RevokeCurrentAsync(string accessToken, CancellationToken cancellationToken) => Task.FromResult(false);
     Task RevokeGloballyAsync(string accessToken, CancellationToken cancellationToken);
 }

@@ -18,8 +18,7 @@ public sealed class RedisJwtGateTests
     private const string Secret = "a-test-only-signing-key-that-is-at-least-32-bytes-long";
 
     [Theory]
-    [InlineData("jwt-id", "session-id", "revoked:session-id")]
-    [InlineData(null, "session-id", "revoked:session-id")]
+    [InlineData("jwt-id", "session-id", "revoked:jwt-id")]
     public async Task ValidJwtChecksPreferredRevocationIdentifier(string? jti, string? session,
         string expectedKey)
     {

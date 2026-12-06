@@ -16,10 +16,10 @@ namespace UtttGo.SecurityTests;
 public sealed class LoginSecurityTests
 {
     private const string Route = "/api/v1/auth/login";
-    private const string Token = "test-only-jwt-secret";
+    private static readonly string Token = UtttGo.Tests.LoginSessionFixture.Token("sub-1");
     private const string Password = "test-only-password-secret";
     private static readonly SupabaseLoginResult Verified =
-        new(true, true, "sub-1", "a@uttt.edu.mx", Token, 3600);
+        new(true, true, "sub-1", "a@uttt.edu.mx", Token, 3600, "refresh-fixture");
     private static readonly LocalLoginProfile Active =
         new("user-1", "sub-1", "a@uttt.edu.mx", "Active", ["Seller"]);
 
@@ -78,7 +78,7 @@ public sealed class LoginSecurityTests
     }
 
     [Fact]
-    public async Task SuccessfulResponseHasOnlyLocalRoleAndNeverRefreshToken()
+    public async Task SuccessfulResponseHasOnlyLocalRoleAndProviderRefreshToken()
     {
         using var factory = CreateFactory(Verified, Active);
         using var client = factory.CreateClient();
@@ -87,7 +87,7 @@ public sealed class LoginSecurityTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var text = await response.Content.ReadAsStringAsync();
         text.Should().Contain("Seller").And.NotContain("Admin").And.NotContain(Password)
-            .And.NotContain("refreshToken");
+            .And.Contain("refreshToken");
         using var body = JsonDocument.Parse(text);
         body.RootElement.GetProperty("user").GetProperty("roles")[0].GetString().Should().Be("Seller");
     }
@@ -103,7 +103,7 @@ public sealed class LoginSecurityTests
         using var response = await Login(client);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        string.Join("\n", capture.Messages).Should().NotContain(Password).And.NotContain(Token);
+        string.Join("\n", capture.Messages).Should().NotContain(Password).And.NotContain(Token).And.NotContain(Verified.RefreshToken!);
     }
 
     private static Task<HttpResponseMessage> Login(HttpClient client) => client.PostAsJsonAsync(Route,
@@ -119,6 +119,7 @@ public sealed class LoginSecurityTests
             services.RemoveAll<ILoginJwtGate>();
             services.RemoveAll<IExplicitReauthenticationStore>();
             services.AddSingleton<IAuthRateLimitGate>(new AllowedGate());
+            services.AddSingleton<IActiveSessionRegistry>(new UtttGo.Tests.LoginSessionFixture());
             services.AddSingleton<ISupabaseLogin>(new ProviderDouble(provider));
             services.AddSingleton<ILoginProfileRepository>(new ProfileDouble(profile));
             services.AddSingleton<ILoginJwtGate>(new JwtDouble(jwtAllowed));

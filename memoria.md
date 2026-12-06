@@ -558,3 +558,9 @@ y 199 de seguridad aprobadas. La ficha de refresh frente a DEC-024 sigue abierta
 El equipo confirmó que Expo Go consume solo la API. La propuesta y el criterio
 E2E de dos renovaciones y logout están en `docs/traceability.md`. La suite
 verde acredita el contrato actual, no la rotación propuesta ni el logout global.
+
+Actualización posterior: el propietario aprobó la excepción móvil de DEC-024.
+Login y refresh entregan el par del proveedor con no-store; Redis reserva un
+solo uso y confirma por generación, con límites de 30/7 días. Logout usa
+scope local en Supabase tras cerrar Redis. Las sesiones de formato anterior
+requieren nuevo login. Desplegar las réplicas de la misma versión de Identity.

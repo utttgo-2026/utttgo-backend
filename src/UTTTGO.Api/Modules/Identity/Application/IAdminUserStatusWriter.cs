@@ -24,12 +24,14 @@ public interface IAccountSessionRevoker
 public interface IActiveSessionRegistry
 {
     Task<SessionReplacement> ReplaceAsync(string supabaseUserId, string revocationId, long expiresAtUnix,
-        string? refreshToken, CancellationToken cancellationToken);
-    Task<RefreshSessionValidation> ValidateRefreshTokenAsync(string refreshTokenHash,
-        CancellationToken cancellationToken);
+        string refreshToken, CancellationToken cancellationToken, string? family = null);
+    Task<RefreshReservation> ReserveAsync(string hash, CancellationToken ct);
+    Task AbandonAsync(RefreshReservation reservation);
+    Task<bool> RotateAsync(RefreshReservation reservation, string generation, long accessExpiry, string newHash, CancellationToken ct);
     Task<bool> CompareAndDeleteAsync(string supabaseUserId, string revocationId,
         CancellationToken cancellationToken);
 }
 
 public sealed record SessionReplacement(string? ReplacedRevocationId);
 public enum RefreshSessionValidation { Current, Replaced, Invalid }
+public sealed record RefreshReservation(RefreshSessionValidation State, string Subject = "", string Expected = "", string Family = "");

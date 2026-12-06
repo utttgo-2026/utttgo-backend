@@ -1,0 +1,5 @@
+<Project>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Common/LoginSessionFixture.cs" Link="Common/LoginSessionFixture.cs" />
+  </ItemGroup>
+</Project>

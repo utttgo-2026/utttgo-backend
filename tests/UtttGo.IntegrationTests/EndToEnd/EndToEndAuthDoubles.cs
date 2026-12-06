@@ -38,7 +38,7 @@ internal sealed class EndToEndAuthDoubles : ISupabaseRegistration, ISupabaseLogi
             return Task.FromResult(new SupabaseLoginResult(false, false, null, null, null, 0));
         var token = CreateToken(subject);
         subjectsByToken[token] = subject;
-        return Task.FromResult(new SupabaseLoginResult(true, true, subject, email, token, 3600));
+        return Task.FromResult(new SupabaseLoginResult(true, true, subject, email, token, 3600, Guid.NewGuid().ToString("N")));
     }
 
     public Task<string?> ReadValidatedSubjectAsync(string token, CancellationToken cancellationToken)

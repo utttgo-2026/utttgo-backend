@@ -10,6 +10,11 @@ public sealed class SupabaseSessionRevoker(
     ILogger<SupabaseSessionRevoker> logger) : ISupabaseSessionRevoker
 {
     public async Task RevokeGloballyAsync(string accessToken, CancellationToken cancellationToken)
+        => _ = await RevokeAsync(accessToken, "global", cancellationToken);
+
+    public Task<bool> RevokeCurrentAsync(string accessToken, CancellationToken cancellationToken) => RevokeAsync(accessToken, "local", cancellationToken);
+
+    private async Task<bool> RevokeAsync(string accessToken, string scope, CancellationToken cancellationToken)
     {
         var options = settings.Value;
         if (string.IsNullOrWhiteSpace(options.Url) || string.IsNullOrWhiteSpace(options.AnonKey) ||
@@ -18,10 +23,10 @@ public sealed class SupabaseSessionRevoker(
             !string.IsNullOrEmpty(baseUri.Fragment))
         {
             Warn("configuration");
-            return;
+            return false;
         }
 
-        var endpoint = new Uri(baseUri.ToString().TrimEnd('/') + "/auth/v1/logout?scope=global");
+        var endpoint = new Uri(baseUri.ToString().TrimEnd('/') + "/auth/v1/logout?scope=" + scope);
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
@@ -31,6 +36,7 @@ public sealed class SupabaseSessionRevoker(
             using var response = await httpClientFactory.CreateClient("SupabaseLogout")
                 .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode) Warn("http_status");
+            return response.IsSuccessStatusCode;
         }
         catch (TaskCanceledException)
         {
@@ -44,6 +50,7 @@ public sealed class SupabaseSessionRevoker(
         {
             Warn("unexpected");
         }
+        return false;
     }
 
     private void Warn(string errorType) =>

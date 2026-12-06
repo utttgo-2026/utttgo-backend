@@ -19,8 +19,9 @@ public sealed class RefreshServiceTests
         var result = await service.RefreshAsync("current-refresh", default);
 
         result.Outcome.Should().Be(RefreshOutcome.Success);
-        result.Response!.SessionId.Should().Be("new");
-        sessions.Replacements.Should().ContainSingle(x => x.RefreshToken == "rotated-refresh");
+        result.Response!.SessionId.Should().Be("family");
+        result.Response.RefreshToken.Should().Be("rotated-refresh");
+        sessions.Replacements.Should().ContainSingle(x => x.RefreshToken == SessionToken.HashRefreshToken("rotated-refresh"));
     }
 
     [Fact]
@@ -28,7 +29,7 @@ public sealed class RefreshServiceTests
     {
         var provider = new Provider(new SupabaseRefreshResult(true, true, "sub-1", "a@uttt.edu.mx",
             Token("new"), 3600));
-        var service = new RefreshService(provider, new Profiles(), Services(new Sessions(RefreshSessionValidation.Replaced)));
+        var service = new RefreshService(provider, new Profiles(), new Sessions(RefreshSessionValidation.Replaced), new Gate());
 
         var result = await service.RefreshAsync("old-refresh", default);
 
@@ -37,10 +38,12 @@ public sealed class RefreshServiceTests
     }
 
     private static RefreshService Service(Sessions sessions, SupabaseRefreshResult result) =>
-        new(new Provider(result), new Profiles(), Services(sessions));
+        new(new Provider(result), new Profiles(), sessions, new Gate());
 
-    private static IServiceProvider Services(Sessions sessions) =>
-        new ServiceCollection().AddSingleton<IActiveSessionRegistry>(sessions).BuildServiceProvider();
+    private sealed class Gate : ILoginJwtGate
+    {
+        public Task<bool> IsValidAndNotRevokedAsync(string token, string subject, CancellationToken ct) => Task.FromResult(true);
+    }
 
     private static string Token(string id) => new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
         claims: [new(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Jti, id)],
@@ -65,10 +68,15 @@ public sealed class RefreshServiceTests
     private sealed class Sessions(RefreshSessionValidation validation) : IActiveSessionRegistry
     {
         public List<(string RefreshToken, string SessionId)> Replacements { get; } = [];
-        public Task<RefreshSessionValidation> ValidateRefreshTokenAsync(string refreshTokenHash, CancellationToken cancellationToken) =>
-            Task.FromResult(validation);
+        public Task<RefreshReservation> ReserveAsync(string hash, CancellationToken ct) => Task.FromResult(new RefreshReservation(validation, "sub-1", "reserved", "family"));
+        public Task AbandonAsync(RefreshReservation r) => Task.CompletedTask;
+        public Task<bool> RotateAsync(RefreshReservation r, string generation, long expiry, string hash, CancellationToken ct)
+        {
+            Replacements.Add((hash, generation));
+            return Task.FromResult(true);
+        }
         public Task<SessionReplacement> ReplaceAsync(string userId, string revocationId, long expiresAtUnix,
-            string? refreshToken, CancellationToken cancellationToken)
+            string refreshToken, CancellationToken cancellationToken, string? family = null)
         {
             Replacements.Add((refreshToken ?? "", revocationId));
             return Task.FromResult(new SessionReplacement(null));
