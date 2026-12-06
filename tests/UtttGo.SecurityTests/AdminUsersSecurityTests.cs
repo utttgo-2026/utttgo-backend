@@ -13,14 +13,17 @@ namespace UtttGo.SecurityTests;
 
 public sealed class AdminUsersSecurityTests
 {
+    // Dots distinguish the bearer marker from generated correlation IDs.
+    private const string TestBearer = "test.admin-users.marker";
+
     [Theory]
     [InlineData(null, "Admin", "Active", SessionOutcome.Success, HttpStatusCode.Unauthorized)]
-    [InlineData("jwt", "Buyer", "Active", SessionOutcome.Success, HttpStatusCode.Forbidden)]
-    [InlineData("jwt", "Seller", "Active", SessionOutcome.Success, HttpStatusCode.Forbidden)]
-    [InlineData("jwt", "Admin", "Suspended", SessionOutcome.Success, HttpStatusCode.Unauthorized)]
-    [InlineData("jwt", "Admin", "PendingEmailVerification", SessionOutcome.Success, HttpStatusCode.Unauthorized)]
-    [InlineData("jwt", "Admin", "Active", SessionOutcome.Unauthorized, HttpStatusCode.Unauthorized)]
-    [InlineData("jwt", "Admin", "Active", SessionOutcome.Unavailable, HttpStatusCode.ServiceUnavailable)]
+    [InlineData(TestBearer, "Buyer", "Active", SessionOutcome.Success, HttpStatusCode.Forbidden)]
+    [InlineData(TestBearer, "Seller", "Active", SessionOutcome.Success, HttpStatusCode.Forbidden)]
+    [InlineData(TestBearer, "Admin", "Suspended", SessionOutcome.Success, HttpStatusCode.Unauthorized)]
+    [InlineData(TestBearer, "Admin", "PendingEmailVerification", SessionOutcome.Success, HttpStatusCode.Unauthorized)]
+    [InlineData(TestBearer, "Admin", "Active", SessionOutcome.Unauthorized, HttpStatusCode.Unauthorized)]
+    [InlineData(TestBearer, "Admin", "Active", SessionOutcome.Unavailable, HttpStatusCode.ServiceUnavailable)]
     public async Task AuthorizationNeverLeaksUserList(string? token, string role, string status,
         SessionOutcome outcome, HttpStatusCode expected)
     {
