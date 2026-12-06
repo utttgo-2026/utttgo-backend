@@ -564,3 +564,11 @@ Login y refresh entregan el par del proveedor con no-store; Redis reserva un
 solo uso y confirma por generación, con límites de 30/7 días. Logout usa
 scope local en Supabase tras cerrar Redis. Las sesiones de formato anterior
 requieren nuevo login. Desplegar las réplicas de la misma versión de Identity.
+
+Cierre del flujo móvil (2026-12-06): PR #88 y PR #89 fusionados; `main` en
+`3f18153`. CD sobre ese SHA en `success`, 2/2 réplicas sanas y `GET /health`
+HTTPS `200`. El OpenAPI productivo expone `refreshToken` y `sessionId` como
+campos obligatorios de `LoginResponse`, por lo que el contrato ya está vivo.
+Las sesiones emitidas antes del despliegue no rotan: si la app recibe `401` al
+renovar debe limpiar credenciales y volver al login. La validación E2E con Expo
+Go real (login, dos renovaciones, logout, `401`) queda pendiente del cliente.
