@@ -97,7 +97,8 @@ Respuesta `200` (JSON real del backend):
 | Campo | Significado |
 |---|---|
 | `accessToken` | JWT de Supabase validado por el backend (firma, issuer, audience, expiración y blacklist `revoked:{jti}` en Redis). |
-| `expiresIn` | Segundos de validez del access token (típicamente `3600`). No hay refresh token: al expirar, la app vuelve a autenticarse (API-003 pendiente). |
+| `expiresIn` | Segundos de validez del access token, independientes de la vigencia renovable de la sesión. |
+| `refreshToken` | Credencial de un uso. Guardar en almacenamiento seguro del dispositivo; enviar por HTTPS a `POST /api/v1/auth/refresh` y sustituirla por la devuelta. Serializar canjes. Consultar la [ficha de Identity](../specs/bloque-2-funcionalidades/mobile-session-refresh/spec.md). |
 | `tokenType` | Siempre `"Bearer"`. |
 | `user.id` | Id del **perfil local** en MongoDB (no es el `sub` de Supabase). |
 | `user.roles` | Roles del perfil local (`Buyer`; `Seller` si se autoactivó). **Nunca** se confían roles del cliente ni del JWT. |

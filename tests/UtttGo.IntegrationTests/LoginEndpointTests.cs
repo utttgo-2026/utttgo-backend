@@ -17,7 +17,7 @@ public sealed class LoginEndpointTests
 {
     private const string Route = "/api/v1/auth/login";
     private static readonly SupabaseLoginResult Verified =
-        new(true, true, "provider-subject", "a@uttt.edu.mx", "test-only-jwt", 3600);
+        new(true, true, "provider-subject", "a@uttt.edu.mx", UtttGo.Tests.LoginSessionFixture.Token("provider-subject"), 3600, "refresh-fixture");
     private static readonly LocalLoginProfile Active =
         new("local-id", "provider-subject", "a@uttt.edu.mx", "Active", ["Seller"]);
 
@@ -29,13 +29,13 @@ public sealed class LoginEndpointTests
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        body.RootElement.GetProperty("accessToken").GetString().Should().Be("test-only-jwt");
+        body.RootElement.GetProperty("accessToken").GetString().Should().Be(Verified.AccessToken);
         body.RootElement.GetProperty("expiresIn").GetInt64().Should().Be(3600);
         body.RootElement.GetProperty("tokenType").GetString().Should().Be("Bearer");
         body.RootElement.GetProperty("user").GetProperty("id").GetString().Should().Be("local-id");
         body.RootElement.GetProperty("user").GetProperty("roles")[0].GetString().Should().Be("Seller");
         body.RootElement.GetProperty("user").GetProperty("accountStatus").GetString().Should().Be("Active");
-        body.RootElement.TryGetProperty("refreshToken", out _).Should().BeFalse();
+        body.RootElement.GetProperty("refreshToken").GetString().Should().Be(Verified.RefreshToken);
         (await response.Content.ReadAsStringAsync()).Should().NotContain("private-password");
     }
 
@@ -159,6 +159,7 @@ public sealed class LoginEndpointTests
             services.RemoveAll<ILoginJwtGate>();
             services.RemoveAll<IExplicitReauthenticationStore>();
             services.AddSingleton<IAuthRateLimitGate>(new TestGate(rateAllowed, failure == "redis"));
+            services.AddSingleton<IActiveSessionRegistry>(new UtttGo.Tests.LoginSessionFixture());
             services.AddSingleton<ISupabaseLogin>(new TestProvider(provider ?? Verified, failure == "provider"));
             services.AddSingleton<ILoginProfileRepository>(new TestProfiles(
                 missingProfile ? null : profile ?? Active, failure == "profile"));

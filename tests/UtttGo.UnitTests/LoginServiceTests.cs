@@ -9,8 +9,8 @@ namespace UtttGo.UnitTests;
 public sealed class LoginServiceTests
 {
     private const string Email = "a@uttt.edu.mx";
-    private const string Token = "test-only-jwt";
-    private static readonly SupabaseLoginResult Authenticated = new(true, true, "sub-1", Email, Token, 3600);
+    private static readonly string Token = UtttGo.Tests.LoginSessionFixture.Token("sub-1");
+    private static readonly SupabaseLoginResult Authenticated = new(true, true, "sub-1", Email, Token, 3600, "refresh-fixture");
     private static readonly LocalLoginProfile Active = new("local-1", "sub-1", Email, "Active", ["Seller"]);
 
     [Fact]
@@ -20,7 +20,7 @@ public sealed class LoginServiceTests
 
         result.Outcome.Should().Be(LoginOutcome.Success);
         result.Response.Should().BeEquivalentTo(new LoginResponse(Token, 3600, "Bearer",
-            new LoginUserResponse("local-1", ["Seller"], "Active")));
+            new LoginUserResponse("local-1", ["Seller"], "Active"), "generation", "refresh-fixture"));
         result.Response!.User.Roles.Should().Equal("Seller");
     }
 
@@ -41,7 +41,7 @@ public sealed class LoginServiceTests
     {
         var profiles = new ActivatingProfiles(Active with { AccountStatus = "PendingEmailVerification" });
         var result = await new LoginService(new TestGate(), new TestSupabase(Authenticated), profiles,
-            new TestJwtGate()).LoginAsync(Email, "private-password", default);
+            new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture()).LoginAsync(Email, "private-password", default);
 
         result.Outcome.Should().Be(LoginOutcome.Success);
         result.Response!.User.AccountStatus.Should().Be("Active");
@@ -53,7 +53,7 @@ public sealed class LoginServiceTests
     {
         var profiles = new ActivatingProfiles(Active with { AccountStatus = "PendingEmailVerification" });
         var result = await new LoginService(new TestGate(),
-            new TestSupabase(Authenticated with { EmailConfirmed = false }), profiles, new TestJwtGate())
+            new TestSupabase(Authenticated with { EmailConfirmed = false }), profiles, new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture())
             .LoginAsync(Email, "private-password", default);
 
         result.Outcome.Should().Be(LoginOutcome.InvalidCredentials);
@@ -66,7 +66,7 @@ public sealed class LoginServiceTests
     {
         var profiles = new ActivatingProfiles(Active with { AccountStatus = status });
         var result = await new LoginService(new TestGate(), new TestSupabase(Authenticated), profiles,
-            new TestJwtGate()).LoginAsync(Email, "private-password", default);
+            new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture()).LoginAsync(Email, "private-password", default);
 
         result.Outcome.Should().Be(LoginOutcome.InvalidCredentials);
         profiles.Activations.Should().Be(0);
@@ -87,7 +87,7 @@ public sealed class LoginServiceTests
         var profiles = new ActivatingProfiles(Active with { AccountStatus = "PendingEmailVerification" },
             changedStatus: "Suspended");
         var result = await new LoginService(new TestGate(), new TestSupabase(Authenticated), profiles,
-            new TestJwtGate()).LoginAsync(Email, "private-password", default);
+            new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture()).LoginAsync(Email, "private-password", default);
 
         result.Response.Should().BeNull();
         profiles.Activations.Should().Be(1);
@@ -183,7 +183,7 @@ public sealed class LoginServiceTests
     public async Task RevokedOrUnverifiedJwtIsRejected()
     {
         var service = new LoginService(new TestGate(), new TestSupabase(Authenticated),
-            new TestProfiles(Active), new TestJwtGate(false));
+            new TestProfiles(Active), new TestJwtGate(false), new UtttGo.Tests.LoginSessionFixture());
 
         var result = await service.LoginAsync(Email, "private-password", default);
         result.Outcome.Should().Be(LoginOutcome.InvalidCredentials);
@@ -194,7 +194,7 @@ public sealed class LoginServiceTests
     public async Task RedisFailureStopsAuthentication()
     {
         var service = new LoginService(new TestGate(throws: true), new TestSupabase(Authenticated),
-            new TestProfiles(Active), new TestJwtGate());
+            new TestProfiles(Active), new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture());
 
         (await service.LoginAsync(Email, "private-password", default)).Outcome.Should().Be(LoginOutcome.Unavailable);
     }
@@ -203,7 +203,7 @@ public sealed class LoginServiceTests
     public async Task RepositoryFailureDoesNotReturnSession()
     {
         var service = new LoginService(new TestGate(), new TestSupabase(Authenticated),
-            new TestProfiles(Active, throws: true), new TestJwtGate());
+            new TestProfiles(Active, throws: true), new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture());
 
         (await service.LoginAsync(Email, "private-password", default)).Response.Should().BeNull();
     }
@@ -212,7 +212,7 @@ public sealed class LoginServiceTests
     public async Task TokenGateFailureDoesNotReturnSession()
     {
         var service = new LoginService(new TestGate(), new TestSupabase(Authenticated),
-            new TestProfiles(Active), new TestJwtGate(throws: true));
+            new TestProfiles(Active), new TestJwtGate(throws: true), new UtttGo.Tests.LoginSessionFixture());
 
         (await service.LoginAsync(Email, "private-password", default)).Outcome.Should().Be(LoginOutcome.Unavailable);
     }
@@ -221,7 +221,7 @@ public sealed class LoginServiceTests
     public async Task RateLimitDenialDoesNotReturnSession()
     {
         var service = new LoginService(new TestGate(allowed: false), new TestSupabase(Authenticated),
-            new TestProfiles(Active), new TestJwtGate());
+            new TestProfiles(Active), new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture());
 
         (await service.LoginAsync(Email, "private-password", default)).Outcome.Should().Be(LoginOutcome.RateLimited);
     }
@@ -241,7 +241,7 @@ public sealed class LoginServiceTests
 
     private static LoginService CreateService(SupabaseLoginResult provider, LocalLoginProfile? profile,
         IExplicitReauthenticationStore? reauthentication = null) =>
-        new(new TestGate(), new TestSupabase(provider), new TestProfiles(profile), new TestJwtGate(), reauthentication);
+        new(new TestGate(), new TestSupabase(provider), new TestProfiles(profile), new TestJwtGate(), new UtttGo.Tests.LoginSessionFixture(), reauthentication);
 
     private sealed class TestGate(bool allowed = true, bool throws = false) : IAuthRateLimitGate
     {

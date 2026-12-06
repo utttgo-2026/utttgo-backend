@@ -22,9 +22,7 @@ public sealed class LogoutServiceTests
         var result = await service.LogoutAsync(TokenWithSession(null, "session-1", DateTime.UtcNow.AddMinutes(5)), default);
 
         result.Outcome.Should().Be(LogoutOutcome.Success);
-        store.Jti.Should().Be("session-1");
-        store.Ttl.Should().BeGreaterThan(TimeSpan.FromMinutes(4));
-        store.Ttl.Should().BeLessThan(TimeSpan.FromMinutes(5));
+        store.Jti.Should().HaveLength(64);
     }
 
     [Theory]
@@ -62,14 +60,14 @@ public sealed class LogoutServiceTests
     }
 
     [Fact]
-    public async Task SupabaseSessionIdIsPreferredToJti()
+    public async Task JtiIdentifiesIndividualAccessWithinStableSession()
     {
         var store = new Store(true);
         var result = await Service(store)
             .LogoutAsync(TokenWithSession("jwt-id", "session-id", DateTime.UtcNow.AddMinutes(5)), default);
 
         result.Outcome.Should().Be(LogoutOutcome.Success);
-        store.Jti.Should().Be("session-id");
+        store.Jti.Should().Be("jwt-id");
     }
 
     [Fact]
@@ -91,7 +89,7 @@ public sealed class LogoutServiceTests
         var result = await Service(store)
             .LogoutAsync(Token("revoked", DateTime.UtcNow.AddMinutes(5)), default);
 
-        result.Outcome.Should().Be(LogoutOutcome.Unauthorized);
+        result.Outcome.Should().Be(LogoutOutcome.Replaced);
         store.Calls.Should().Be(1);
     }
 
@@ -134,7 +132,7 @@ public sealed class LogoutServiceTests
 
     private static LogoutService Service(Store store, Revoker? revoker = null,
         IDeviceTokenStore? devices = null, IAuthenticatedLocalProfileReader? profiles = null) =>
-        new(new Gate(true), store, revoker ?? new Revoker(), devices, profiles);
+        new(new Gate(true), store, revoker ?? new Revoker());
 
     private static string Token(string jti, DateTime expires)
     {
@@ -172,19 +170,21 @@ public sealed class LogoutServiceTests
             CancellationToken cancellationToken) => Task.FromResult(allowed);
     }
 
-    private sealed class Store(bool result, Func<bool>? tokensRemoved = null) : IJwtRevocationStore
+    private sealed class Store(bool result, Func<bool>? tokensRemoved = null) : IActiveSessionRegistry
     {
         public string? Jti { get; private set; }
-        public TimeSpan Ttl { get; private set; }
         public int Calls { get; private set; }
         public bool Failure { get; init; }
         public bool SawTokensRemoved { get; private set; }
 
-        public Task<bool> TryRevokeAsync(string jti, TimeSpan ttl, CancellationToken cancellationToken)
+        public Task<SessionReplacement> ReplaceAsync(string sub, string gen, long exp, string refresh, CancellationToken ct, string? family = null) => throw new NotSupportedException();
+        public Task<RefreshReservation> ReserveAsync(string hash, CancellationToken ct) => throw new NotSupportedException();
+        public Task AbandonAsync(RefreshReservation r) => throw new NotSupportedException();
+        public Task<bool> RotateAsync(RefreshReservation r, string gen, long exp, string hash, CancellationToken ct) => throw new NotSupportedException();
+        public Task<bool> CompareAndDeleteAsync(string subject, string jti, CancellationToken cancellationToken)
         {
             Calls++;
             Jti = jti;
-            Ttl = ttl;
             SawTokensRemoved = tokensRemoved?.Invoke() ?? true;
             if (Failure) throw new ExternalDependencyUnavailableException();
             return Task.FromResult(result);
@@ -194,6 +194,7 @@ public sealed class LogoutServiceTests
     private sealed class Revoker : ISupabaseSessionRevoker
     {
         public int Calls { get; private set; }
+        public Task<bool> RevokeCurrentAsync(string token, CancellationToken ct) { Calls++; return Task.FromResult(true); }
 
         public Task RevokeGloballyAsync(string accessToken, CancellationToken cancellationToken)
         {

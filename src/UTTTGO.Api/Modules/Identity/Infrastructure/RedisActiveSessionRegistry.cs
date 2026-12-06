@@ -3,82 +3,97 @@ using UTTTGO.Api.Modules.Identity.Application;
 
 namespace UTTTGO.Api.Modules.Identity.Infrastructure;
 
-public sealed class RedisActiveSessionRegistry(IConnectionMultiplexer connection) : IActiveSessionRegistry
+public sealed class RedisActiveSessionRegistry(IServiceProvider services) : IActiveSessionRegistry
 {
-    private const string ReplaceScript = """
+    private IDatabase Database => services.GetRequiredService<IConnectionMultiplexer>().GetDatabase();
+    // Redis is the clock and serialization point for both replicas. Keep the
+    // generation prefix compatible with the JWT gate; legacy entries cannot rotate.
+    private const string Write = """
+        local now = tonumber(redis.call('TIME')[1])
         local old = redis.call('GET', KEYS[1])
-        if old then
-          local separator = string.find(old, '|')
-          if separator then
-            local oldId = string.sub(old, 1, separator - 1)
-            local second = string.find(old, '|', separator + 1)
-            local oldExp = tonumber(string.sub(old, separator + 1, second and second - 1 or -1))
-            if oldExp and oldExp > tonumber(ARGV[5]) then
-              redis.call('SET', 'revoked:' .. oldId, '1', 'EXAT', oldExp)
-            end
-            if second then
-              local oldRefreshHash = string.sub(old, second + 1)
-              if oldRefreshHash ~= '' then
-                redis.call('SET', 'session:refresh:' .. oldRefreshHash,
-                  'replaced|' .. ARGV[4] .. '|' .. oldId, 'EXAT', oldExp)
-              end
-            end
-          end
+        local absolute = now + 30*86400
+        if ARGV[6] ~= '' then
+          if old ~= ARGV[6] then return 0 end
+          absolute = tonumber(string.match(old, '^[^|]+|%d+|[^|]+|(%d+)|'))
         end
-        local refreshHash = ARGV[3]
-        redis.call('SET', KEYS[1], ARGV[1] .. '|' .. ARGV[2] .. '|' .. refreshHash, 'EXAT', ARGV[2])
-        redis.call('HSET', KEYS[2], ARGV[1], ARGV[2])
-        if refreshHash ~= '' then redis.call('SET', 'session:refresh:' .. refreshHash,
-          ARGV[4] .. '|' .. ARGV[1], 'EXAT', ARGV[2]) end
-        return old
+        local untilAt = math.min(absolute, now + 7*86400)
+        if untilAt <= now or tonumber(ARGV[2]) <= now then return 0 end
+        if old then
+          local gen,exp,hash = string.match(old,'^([^|]+)|(%d+)|([^|]*)')
+          if gen == ARGV[1] then return 0 end
+          if gen and tonumber(exp)>now then redis.call('SET','revoked:'..gen,'1','EXAT',exp) end
+          if hash and hash ~= '' then
+            if ARGV[6] == '' then redis.call('SET','session:refresh:'..hash,'!','EX',7*86400)
+            else redis.call('DEL','session:refresh:'..hash) end
+          end
+          if gen then redis.call('HDEL',KEYS[2],gen) end
+        end
+        redis.call('SET',KEYS[1],ARGV[1]..'|'..ARGV[2]..'|'..ARGV[3]..'|'..absolute..'|'..ARGV[5],'EXAT',untilAt)
+        redis.call('SET','session:refresh:'..ARGV[3],ARGV[4],'EXAT',untilAt)
+        redis.call('HSET',KEYS[2],ARGV[1],ARGV[2]); redis.call('EXPIREAT',KEYS[2],untilAt)
+        return 1
         """;
 
-    public async Task<SessionReplacement> ReplaceAsync(string userId, string revocationId,
-        long expiresAtUnix, string? refreshToken, CancellationToken cancellationToken)
+    public async Task<SessionReplacement> ReplaceAsync(string subject, string generation, long expiresAtUnix, string refreshToken,
+        CancellationToken ct, string? family = null)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        try
-        {
-            var refreshHash = string.IsNullOrWhiteSpace(refreshToken) ? "" : SessionToken.HashRefreshToken(refreshToken);
-            var old = await connection.GetDatabase().ScriptEvaluateAsync(ReplaceScript,
-                [$"session:current:{userId}", $"sessions:{userId}"],
-                [revocationId, expiresAtUnix, refreshHash, userId,
-                    DateTimeOffset.UtcNow.ToUnixTimeSeconds()]);
-            var text = old.IsNull ? null : old.ToString();
-            return new(text?.Split('|', 2)[0]);
-        }
-        catch (RedisException) { throw new ExternalDependencyUnavailableException(); }
+        if (!await Publish(subject, generation, expiresAtUnix, SessionToken.HashRefreshToken(refreshToken), family ?? generation, "", ct))
+            throw new ExternalDependencyUnavailableException();
+        return new(null);
     }
 
-    public async Task<RefreshSessionValidation> ValidateRefreshTokenAsync(string refreshTokenHash,
-        CancellationToken cancellationToken)
+    public async Task<RefreshReservation> ReserveAsync(string hash, CancellationToken ct)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        const string script = "local value = redis.call('GET', KEYS[1]); if not value then return 0 end; if string.sub(value, 1, 9) == 'replaced|' then return 2 end; local sep = string.find(value, '|'); local subject = string.sub(value, 1, sep - 1); local rev = string.sub(value, sep + 1); local current = redis.call('GET', 'session:current:' .. subject); if current and string.sub(current, 1, string.find(current, '|') - 1) == rev then return 1 end; return 2";
-        try
+        ct.ThrowIfCancellationRequested();
+        const string script = """
+            local sub = redis.call('GET',KEYS[1]); if not sub then return {} end
+            if sub=='!' then return {'!'} end
+            local key='session:current:'..sub; local old=redis.call('GET',key)
+            if not old then return {} end
+            local gen,exp,h,abs,family=string.match(old,'^([^|]+)|(%d+)|([^|]+)|(%d+)|([^|]+)$')
+            if h~=ARGV[1] then return {} end
+            local reserved=gen..'|'..exp..'|'..ARGV[2]..'|'..abs..'|'..family
+            redis.call('DEL',KEYS[1]); redis.call('SET',key,reserved,'KEEPTTL')
+            return {sub,reserved,family}
+            """;
+        var result = (RedisResult[])(await Database.ScriptEvaluateAsync(script,
+            [(RedisKey)$"session:refresh:{hash}"], [hash, Guid.NewGuid().ToString("N")]))!;
+        return result.Length switch
         {
-            var result = (long)await connection.GetDatabase().ScriptEvaluateAsync(script,
-                [$"session:refresh:{refreshTokenHash}"]);
-            return result switch
-            {
-                1 => RefreshSessionValidation.Current,
-                2 => RefreshSessionValidation.Replaced,
-                _ => RefreshSessionValidation.Invalid
-            };
-        }
-        catch (RedisException) { throw new ExternalDependencyUnavailableException(); }
+            3 => new(RefreshSessionValidation.Current, result[0].ToString(), result[1].ToString(), result[2].ToString()),
+            1 => new(RefreshSessionValidation.Replaced),
+            _ => new(RefreshSessionValidation.Invalid)
+        };
     }
 
-    public async Task<bool> CompareAndDeleteAsync(string userId, string revocationId,
-        CancellationToken cancellationToken)
+    public Task<bool> RotateAsync(RefreshReservation r, string generation, long expiry, string hash, CancellationToken ct) =>
+        Publish(r.Subject, generation, expiry, hash, r.Family, r.Expected, ct);
+
+    public async Task AbandonAsync(RefreshReservation r)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        const string script = "local value = redis.call('GET', KEYS[1]); if value and string.sub(value, 1, string.find(value, '|') - 1) == ARGV[1] then local second = string.find(value, '|', string.find(value, '|') + 1); if second then local h = string.sub(value, second + 1); if h ~= '' then redis.call('DEL', 'session:refresh:' .. h) end end; return redis.call('DEL', KEYS[1]) else return 0 end";
-        try
-        {
-            return (long)await connection.GetDatabase().ScriptEvaluateAsync(script,
-                [$"session:current:{userId}"], [revocationId]) == 1;
-        }
-        catch (RedisException) { throw new ExternalDependencyUnavailableException(); }
+        const string script = "if redis.call('GET',KEYS[1])==ARGV[1] then redis.call('DEL',KEYS[1]) end";
+        await Database.ScriptEvaluateAsync(script, [(RedisKey)$"session:current:{r.Subject}"], [r.Expected]);
+    }
+
+    private async Task<bool> Publish(string subject, string generation, long expiry, string hash, string family, string expected, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (generation.Contains('|') || family.Contains('|')) throw new ExternalDependencyUnavailableException();
+        return (long)await Database.ScriptEvaluateAsync(Write,
+            [(RedisKey)$"session:current:{subject}", $"sessions:{subject}"], [generation, expiry, hash, subject, family, expected]) == 1;
+    }
+
+    public async Task<bool> CompareAndDeleteAsync(string subject, string generation, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        const string script = """
+            local old=redis.call('GET',KEYS[1]); if not old then return 0 end
+            local gen,exp,hash=string.match(old,'^([^|]+)|(%d+)|([^|]*)'); if gen~=ARGV[1] then return 0 end
+            redis.call('DEL',KEYS[1],'session:refresh:'..hash); redis.call('HDEL',KEYS[2],gen)
+            if tonumber(exp)>tonumber(redis.call('TIME')[1]) then redis.call('SET','revoked:'..gen,'1','EXAT',exp) end
+            return 1
+            """;
+        return (long)await Database.ScriptEvaluateAsync(script,
+            [(RedisKey)$"session:current:{subject}", $"sessions:{subject}"], [generation]) == 1;
     }
 }

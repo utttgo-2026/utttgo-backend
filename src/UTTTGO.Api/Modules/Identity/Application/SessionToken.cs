@@ -6,6 +6,9 @@ namespace UTTTGO.Api.Modules.Identity.Application;
 
 public static class SessionToken
 {
+    public static string Family(string token, string generation) =>
+        new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.FirstOrDefault(c => c.Type == "session_id")?.Value ?? generation;
+
     public static string HashRefreshToken(string refreshToken) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
 

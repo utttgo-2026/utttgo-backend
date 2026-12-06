@@ -11,19 +11,20 @@ public enum RefreshOutcome { Success, Invalid, AccountSuspended, Replaced, Unava
 public sealed record RefreshResult(RefreshOutcome Outcome, LoginResponse? Response = null);
 
 public sealed class RefreshService(ISupabaseRefresh supabase, ILoginProfileRepository profiles,
-    IServiceProvider services) : IRefreshService
+    IActiveSessionRegistry sessions, ILoginJwtGate jwtGate) : IRefreshService
 {
     public async Task<RefreshResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
     {
+        RefreshReservation? pending = null;
         try
         {
-            var sessions = services.GetRequiredService<IActiveSessionRegistry>();
-            var refreshState = await sessions.ValidateRefreshTokenAsync(
+            var reservation = await sessions.ReserveAsync(
                 SessionToken.HashRefreshToken(refreshToken), cancellationToken);
-            if (refreshState == RefreshSessionValidation.Replaced)
+            if (reservation.State == RefreshSessionValidation.Replaced)
                 return new(RefreshOutcome.Replaced);
-            if (refreshState == RefreshSessionValidation.Invalid)
+            if (reservation.State != RefreshSessionValidation.Current)
                 return new(RefreshOutcome.Invalid);
+            pending = reservation;
 
             var refreshed = await supabase.RefreshAsync(refreshToken, cancellationToken);
             if (!refreshed.Succeeded || !refreshed.EmailConfirmed || string.IsNullOrWhiteSpace(refreshed.Subject) ||
@@ -39,19 +40,26 @@ public sealed class RefreshService(ISupabaseRefresh supabase, ILoginProfileRepos
                 profile.Roles is null || profile.Roles.Count == 0 || profile.Roles.Any(string.IsNullOrWhiteSpace))
                 return new(RefreshOutcome.Invalid);
 
-            if (!SessionToken.TryRead(refreshed.AccessToken, out var sessionId, out var expiresAt))
+            if (reservation.Subject != refreshed.Subject || string.IsNullOrWhiteSpace(refreshed.RefreshToken) ||
+                refreshToken == refreshed.RefreshToken || !SessionToken.TryRead(refreshed.AccessToken, out var generation, out var expiresAt) ||
+                !await jwtGate.IsValidAndNotRevokedAsync(refreshed.AccessToken, refreshed.Subject, cancellationToken))
                 return new(RefreshOutcome.Unavailable);
-            // The provider has already validated the refresh secret. Registering the new access
-            // token is the atomic operation; validating it against the previous current token
-            // would incorrectly classify every successful rotation as replaced.
-            await sessions.ReplaceAsync(refreshed.Subject, sessionId, expiresAt,
-                refreshed.RefreshToken ?? refreshToken, cancellationToken);
+            if (!await sessions.RotateAsync(reservation, generation, expiresAt, SessionToken.HashRefreshToken(refreshed.RefreshToken), cancellationToken))
+                return new(RefreshOutcome.Replaced);
+            pending = null;
             return new(RefreshOutcome.Success, new LoginResponse(refreshed.AccessToken, refreshed.ExpiresIn, "Bearer",
-                new LoginUserResponse(profile.Id, profile.Roles.ToArray(), profile.AccountStatus), sessionId));
+                new LoginUserResponse(profile.Id, profile.Roles.ToArray(), profile.AccountStatus), reservation.Family, refreshed.RefreshToken));
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return new(RefreshOutcome.Unavailable);
+        }
+        finally
+        {
+            // A timeout may have consumed the provider credential. Never release a
+            // reservation for retry. Delete only this exact reserved generation.
+            if (pending is not null)
+                await sessions.AbandonAsync(pending);
         }
     }
 }

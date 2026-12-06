@@ -17,8 +17,8 @@ public sealed class LoginService(
     ISupabaseLogin supabase,
     ILoginProfileRepository profiles,
     ILoginJwtGate jwtGate,
-    IExplicitReauthenticationStore? reauthentication = null,
-    IServiceProvider? services = null) : ILoginService
+    IActiveSessionRegistry sessions,
+    IExplicitReauthenticationStore? reauthentication = null) : ILoginService
 {
     public async Task<LoginResult> LoginAsync(string email, string password, CancellationToken cancellationToken)
     {
@@ -69,19 +69,14 @@ public sealed class LoginService(
             if (reauthentication is not null)
                 await reauthentication.MarkAsync(identity.AccessToken, identity.ExpiresIn, cancellationToken);
 
-            string? sessionId = null;
-            if (services is not null && SessionToken.TryRead(identity.AccessToken, out var revocationId, out var expiresAt))
-            {
-                var sessions = services.GetService<IActiveSessionRegistry>();
-                if (sessions is null) return new LoginResult(LoginOutcome.Unavailable);
-                await sessions.ReplaceAsync(identity.Subject, revocationId, expiresAt, identity.RefreshToken,
-                    cancellationToken);
-                sessionId = revocationId;
-            }
+            if (string.IsNullOrWhiteSpace(identity.RefreshToken) || !SessionToken.TryRead(identity.AccessToken, out var generation, out var expiresAt))
+                return new(LoginOutcome.Unavailable);
+            var sessionId = SessionToken.Family(identity.AccessToken, generation);
+            await sessions.ReplaceAsync(identity.Subject, generation, expiresAt, identity.RefreshToken, cancellationToken, sessionId);
 
             return new LoginResult(LoginOutcome.Success,
                 new LoginResponse(identity.AccessToken, identity.ExpiresIn, "Bearer",
-                    new LoginUserResponse(profile.Id, profile.Roles.ToArray(), profile.AccountStatus), sessionId));
+                    new LoginUserResponse(profile.Id, profile.Roles.ToArray(), profile.AccountStatus), sessionId, identity.RefreshToken));
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {

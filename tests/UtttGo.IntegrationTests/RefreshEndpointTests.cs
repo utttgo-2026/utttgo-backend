@@ -17,12 +17,12 @@ public sealed class RefreshEndpointTests
     public async Task ValidRefreshReturnsAccessTokenAndSessionId()
     {
         using var client = Factory(new RefreshStub(new RefreshResult(RefreshOutcome.Success,
-            new LoginResponse("access", 3600, "Bearer", new LoginUserResponse("user", ["Buyer"], "Active"), "sid")))).CreateClient();
+            new LoginResponse("access", 3600, "Bearer", new LoginUserResponse("user", ["Buyer"], "Active"), "sid", "rotated")))).CreateClient();
         using var response = await client.PostAsJsonAsync("/api/v1/auth/refresh", new { refreshToken = "refresh" });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var json = await response.Content.ReadAsStringAsync();
-        json.Should().Contain("accessToken").And.Contain("sessionId").And.NotContain("refresh");
+        json.Should().Contain("accessToken").And.Contain("sessionId").And.Contain("rotated");
     }
 
     [Fact]

@@ -49,6 +49,11 @@ public sealed class AuthController(
     }
 
     [HttpPost("login")]
+    [ProducesResponseType(typeof(LoginResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request, CancellationToken cancellationToken)
     {
         var validation = await loginValidator.ValidateAsync(request, cancellationToken);
@@ -119,7 +124,9 @@ public sealed class AuthController(
         if (!validation.IsValid)
             return BadRequest(ApiError.Create(HttpContext, 400, "VALIDATION_ERROR", "Solicitud inválida."));
 
-        var result = await refresh.RefreshAsync(request.RefreshToken!, cancellationToken);
+        RefreshResult result;
+        try { result = await refresh.RefreshAsync(request.RefreshToken!, cancellationToken); }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested) { result = new(RefreshOutcome.Unavailable); }
         return result.Outcome switch
         {
             RefreshOutcome.Success when result.Response is not null => Ok(result.Response),

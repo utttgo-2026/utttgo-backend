@@ -50,7 +50,7 @@ public sealed class CatalogSellerJourneyTests : IAsyncLifetime
         login.StatusCode.Should().Be(HttpStatusCode.OK);
         using var loginDocument = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
         loginDocument.RootElement.EnumerateObject().Select(property => property.Name).Should()
-            .BeEquivalentTo(["accessToken", "expiresIn", "sessionId", "tokenType", "user"]);
+            .BeEquivalentTo(["accessToken", "expiresIn", "sessionId", "tokenType", "user", "refreshToken"]);
         var token = loginDocument.RootElement.GetProperty("accessToken").GetString()!;
         var userId = loginDocument.RootElement.GetProperty("user").GetProperty("id").GetString()!;
         userId.Should().MatchRegex("^[0-9a-fA-F]{24}$");

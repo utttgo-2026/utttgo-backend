@@ -463,7 +463,8 @@ app.Use(async (context, next) =>
             ? "default-src 'none'; script-src 'unsafe-inline' https://unpkg.com; style-src 'unsafe-inline' https://unpkg.com; connect-src 'self'; frame-ancestors 'none'"
             : "default-src 'none'; frame-ancestors 'none'";
 
-        if (context.Request.Headers.TryGetValue("Authorization", out var authorization) &&
+        if (context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>() is { ControllerName: "Auth", ActionName: "Login" or "Refresh" } ||
+            context.Request.Headers.TryGetValue("Authorization", out var authorization) &&
             authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
             headers["Cache-Control"] = "no-store";
 
