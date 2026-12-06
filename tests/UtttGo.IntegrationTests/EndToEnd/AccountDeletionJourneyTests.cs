@@ -83,6 +83,11 @@ public sealed class AccountDeletionJourneyTests : IAsyncLifetime
         deletion.StatusCode.Should().Be(HttpStatusCode.NoContent);
         var status = await WaitForStatusAsync(operationId, proof);
         status.GetProperty("status").GetString().Should().Be(AccountDeletionOperationStates.Completed);
+        using var observer = host.CreateClient();
+        observer.DefaultRequestHeaders.Add("X-Account-Deletion-Proof", Proof());
+        using var denied = await observer.GetAsync($"/api/v1/users/me/deletion/{operationId}");
+        denied.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await denied.Content.ReadAsStringAsync()).Should().Contain("ACCOUNT_DELETION_NOT_FOUND").And.NotContain(operationId).And.NotContain("mediaPurgeStatus");
         status = await WaitForMediaPurgeAsync(operationId, proof);
         status.GetProperty("mediaPurgeStatus").GetProperty("status").GetString()
             .Should().Be("Completed");

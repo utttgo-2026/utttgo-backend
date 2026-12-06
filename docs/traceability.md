@@ -201,3 +201,28 @@ La evidencia de costo $0 está en el **AWS Budget activo** (`utttgo-dev-zero-cos
 ## Evidencia complementaria API-020 — índice de categorías
 
 `CategoryIndexStartupTests` verifica la unicidad por definición durante el arranque concurrente y el chequeo final (MongoDB 7 local). Véase `specs/bloque-2-funcionalidades/api-020-create-category/task.md`.
+## Primer lote de verificación HTTP: identidad y categorías Admin
+
+Las rutas de esta tabla llevan el prefijo `/api/v1`. Evidencia local: clases en
+`tests/UtttGo.IntegrationTests/` y `EndToEnd/` dentro de ese proyecto. En categorías
+se prueba el servicio real con MongoDB y Redis locales y un doble de sesión.
+
+| Operación | Ficha o decisión | Éxito | Rechazo | Evidencia reproducible |
+|---|---|---|---|---|
+| POST `/auth/refresh` | Falta ficha atómica; conciliar DEC-024 | 200 con sesión | 400 inválido; 401 token inválido o reemplazado; 429 por cuota | `RefreshEndpointTests`, `RefreshQuotaTests` |
+| POST `/auth/logout` | API-003 | 204 | 401 inválido/revocado; 503 si no se puede revocar | `LogoutEndpointTests`; falta verificar el ciclo con Supabase real |
+| POST `/admin/categories` | API-020 | Admin: 201 | Buyer: 403; el Admin puede crear después el mismo nombre | `AdminCategoryJourneyTests` |
+| PATCH `/admin/categories/{categoryId}` | API-021 | Admin: 200 y orden actualizado | Buyer: 403; el nombre no cambia | `AdminCategoryJourneyTests` |
+| DELETE `/admin/categories/{categoryId}` | API-022 | Admin: 204 sin productos; segundo DELETE: 404 | Buyer: 403 y la categoría sigue disponible | `AdminCategoryJourneyTests` |
+| DELETE `/users/me` | API-005 | 204; token revocado | 409 con pedidos activos, sin cambios destructivos | `AccountDeletionJourneyTests` |
+| GET `/users/me/deletion/{operationId}` | API-005, recuperación | 200 con la prueba correcta | 404 con otra prueba de longitud válida, sin estado de purga ni ID de operación | `AccountDeletionJourneyTests.LostDeleteResponseCanBeRecoveredByOperationStatus` |
+
+### Renovación para Expo Go — propuesta pendiente de aprobación
+
+El móvil solo llama al backend. Hoy `LoginResponse` no devuelve `refreshToken`, ni en login ni después de rotarlo. Las pruebas de contrato actuales exigen su ausencia. `RedisActiveSessionRegistry` vence tanto el registro actual como la huella de refresh en `exp` del JWT. `LogoutService` revoca localmente y no invoca el revocador de Supabase. No hay evidencia del recorrido completo desde el contrato móvil.
+
+Propuesta para la ficha de Identity: Supabase sigue emitiendo credenciales; el backend media la renovación. Login y refresh responden por HTTPS con el access token y el refresh token vigente del proveedor (`Cache-Control: no-store`); el móvil conserva el access token en memoria y reemplaza el refresh token en almacenamiento seguro del dispositivo, sin AsyncStorage, logs ni telemetría. Solo emitir la sesión tras validar la respuesta del proveedor, perfil y registro en Redis. Si se devuelve al móvil un refresh token de Supabase, la revocación local por sí sola no garantiza su invalidación en el proveedor. Definir el alcance del logout y la respuesta ante fallo del proveedor antes de habilitar este contrato.
+
+Redis debe mantener solo la huella de refresh con vencimiento independiente del JWT: menor entre límite absoluto de sesión, ventana de inactividad y límite del proveedor cuando exista. Valores pendientes de producto/seguridad. Mantener la revocación de cada JWT hasta su propio `exp`. Distinguir la familia estable (`session_id`) de la generación de acceso; no revocar toda la familia al rotar. Condicionar la rotación a la generación/huella vigente y reservar cada uso de forma atómica entre réplicas; ni una renovación en curso ni un fallo parcial pueden reactivar un logout. Mantener 429 por cuota y fallo cerrado si Redis no permite decidir. El cliente serializa las renovaciones y descarta credenciales al cerrar sesión.
+
+**Aceptación propuesta (no ejecutada):** dos hosts HTTP, Redis local compartido y proveedor simulado que rota el refresh manteniendo `session_id`. El cliente de prueba solo usa las respuestas HTTP: login entrega A1/R1; tras vencer A1, R1 entrega A2/R2; R2 entrega A3/R3. Verificar acceso privado con A2 y A3 antes del logout, rechazo de R1/R2 consumidos, logout con A3 → 204, y después 401 tanto con A3 en `/auth/me` como con R3 en `/auth/refresh` desde la otra réplica. Comprobar también el vencimiento absoluto y la carrera refresh/logout. No inyectar tokens en el cliente desde el doble ni imprimirlos. Para implementarlo: ratificar la excepción a DEC-024, ficha/plan/tareas de refresh, contratos de login/logout, OpenAPI y pruebas de ausencia de refresh token. Recuperación de contraseña y verificación de correo no cambian por esta propuesta.
