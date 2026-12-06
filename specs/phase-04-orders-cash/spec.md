@@ -2,7 +2,7 @@
 
 > **Fase:** 04 — Pedidos y efectivo
 > **Versión:** 0.5
-> **Estado:** **Fase 1 (API-023, API-024, API-025) y Fase 2 (API-026, API-027, API-028, API-029) aprobadas por el propietario e implementadas el 2026-11-16** (ramas `feature/orders-phase1-p1` y `feature/orders-phase2-status-qr`); **ficha nueva `GET /api/v1/sellers/me/orders` aprobada el 2026-11-18 (D-ORD-05, opción B)**
+> **Estado:** **Fase 1 (API-023, API-024, API-025) y Fase 2 (API-026, API-027, API-028, API-029) aprobadas por el propietario e implementadas el 2026-11-16** (ramas `feature/orders-phase1-p1` y `feature/orders-phase2-status-qr`); **ficha nueva `GET /api/v1/sellers/me/orders` aprobada el 2026-11-18 (D-ORD-05, opción B), implementada y probada (`GetSellerOrdersTests`, `SellerOrdersSecurityTests`)**
 > **Fecha:** 2026-11-18
 > **Derivación:** `docs/constitution.md` §3 (BR-001, BR-002, BR-003, BR-009, BR-010), §4.5, §6.2, §11, §12, §13, §14; `docs/traceability.md` API-023..API-029.
 > **Fichas:** API-023, API-024, API-025, API-026, API-027, API-028, API-029; ficha nueva `GET /api/v1/sellers/me/orders` (D-ORD-05, precedente DEC-019.d; no altera el Excel de 42 fichas).
@@ -10,7 +10,7 @@
 
 ## 0. Alcance de la Fase 2 (aprobado el 2026-11-16)
 
-El propietario aprobó por instrucción directa implementar la **Fase 2** (API-026..029) sobre la Fase 1 ya fusionada y desplegada. Quedan fuera de esta fase la cancelación desde `Accepted` (D-ORD-07), el filtro `role` del listado (D-ORD-05), el handler de borrado de cuenta (D-ORD-09) y las fases de Reviews, Notifications y Chat.
+El propietario aprobó por instrucción directa implementar la **Fase 2** (API-026..029) sobre la Fase 1 ya fusionada y desplegada. Quedan fuera de esta fase la cancelación desde `Accepted` (D-ORD-07), el handler de borrado de cuenta (D-ORD-09) y las fases de Reviews, Notifications y Chat. D-ORD-05 quedó resuelta por la ficha nueva de §5.10, sin añadir el filtro `role` a `/orders/mine`.
 
 **Aprobación de la ficha nueva (2026-11-18, v0.5):** el propietario resolvió **D-ORD-05** eligiendo la **opción B**: una ruta propia `GET /api/v1/sellers/me/orders` («Pedidos Recibidos» del vendedor) en lugar de extender `/orders/mine` con el filtro `role`. Es una **ficha nueva aprobada** al estilo de `GET /api/v1/sellers/me` (DEC-019.d): no figura en el Excel de 42 fichas, que no se modifica, y se registra en `docs/traceability.md` con su propio identificador. En el mismo turno se confirmó que **API-025 no cambia**: el detalle sigue respondiendo `404 ORDER_NOT_FOUND` a los terceros (RF-ORD-15), pese a la solicitud móvil de `403`. El equipo móvil etiquetó esta ruta como «API-040», pero API-040 es `PATCH /api/v1/admin/users/{userId}/status`; el identificador correcto es **D-ORD-05**.
 
@@ -184,8 +184,8 @@ Crea un pedido directo (BR-001/BR-002).
 
 Lista pedidos del usuario autenticado, paginado.
 
-- **Query:** `page` (≥1, default 1), `pageSize` (default 20, máx configurable), `status` (opcional, enum), `role` (`buyer`|`seller`, opcional — D-ORD-05).
-- **Alcance:** solo pedidos donde el usuario es participante (comprador o vendedor según `role`).
+- **Query:** `page` (≥1, default 1), `pageSize` (default 20, máx configurable), `status` (opcional, enum).
+- **Alcance:** solo pedidos del comprador autenticado. El listado del vendedor vive en la ficha nueva §5.10; `/orders/mine` no acepta `role` (D-ORD-05, opción B).
 - **Rate limit:** `order-read`, 60/60 s.
 - **Respuesta `200`:**
 
@@ -520,11 +520,11 @@ No existe `IOrderEventPublisher` inverso desde Orders a Notifications ni depende
 | D-ORD-02 | Mecanismo de reserva de stock: contrato `ICatalogProductCommands` con `reservationId` y saga de compensación sin transacciones cross-module (Atlas Free Tier). | Reserva + liberación idempotente por `reservationId`; commit en `Delivered`. | **Aplicada (Fases 1 y 2)** |
 | D-ORD-03 | `Delivered` solo por API-029 con token (no por API-027). | Sí: obliga a evidenciar cobro presencial (BR-003). | **Aplicada (Fase 2)** |
 | D-ORD-04 | Header opcional `Idempotency-Key` en API-023. | Sí, opcional, con índice único parcial. | **Aplicada (Fase 1)** |
-| D-ORD-05 | Alcance de `/orders/mine` (solo comprador vs. participante con `role`). | **Opción B aprobada (2026-11-18):** ficha nueva `GET /api/v1/sellers/me/orders` (§5.10); `/orders/mine` permanece solo del comprador. | **Aplicada (ficha nueva D-ORD-05)** |
+| D-ORD-05 | Alcance de `/orders/mine` (solo comprador vs. participante con `role`). | **Opción B aprobada (2026-11-18):** ficha nueva `GET /api/v1/sellers/me/orders` (§5.10); `/orders/mine` permanece solo del comprador. | **Aplicada e implementada (ficha nueva D-ORD-05, probada con `GetSellerOrdersTests`/`SellerOrdersSecurityTests`)** |
 | D-ORD-06 | Concurrencia por CAS `version` → `409 ORDER_VERSION_CONFLICT`. | Sí. | **Aplicada (Fase 2)** |
 | D-ORD-07 | `Accepted → CancelledByBuyer` (constitución §13: «solo si el equipo lo aprueba»). | **No habilitar en el MVP** (fail-closed a `409 ORDER_STATE_CONFLICT`). | **Aplicada (Fase 2): permanece prohibida** |
 | D-ORD-08 | `completedAt` en cualquier terminal como ancla de purga de chat (BR-012), coordinado con fase-07. | Fijar en `Delivered`, `Rejected`, `CancelledByBuyer`; fase-07 define la purga. | **Aplicada (Fase 2)** |
 | D-ORD-09 | Borrado de cuenta (BR-011/DEC-003): handler de evento desde Identity para `orders`/`orderAuditLogs` compartidos. | Interfaz prevista, **bloqueada** hasta que DEC-003 defina el diseño. | **Bloqueada** |
 | D-ORD-10 | Contrato de error: `ApiError` real tiene 4 campos sin `details` (§14). | Alinear `spec.md` §14 con el código en una revisión transversal; este spec usa solo los 4 campos. | **Pendiente (transversal)** |
 
-> **Estado:** Fase 1 y Fase 2 aprobadas por el propietario e implementadas (2026-11-16). **D-ORD-05 resuelta el 2026-11-18** (ficha nueva `GET /api/v1/sellers/me/orders`, §5.10, en implementación). Siguen pendientes D-ORD-09 (borrado de cuenta, bloqueada por DEC-003) y D-ORD-10 (alineación transversal de `ApiError`).
+> **Estado:** Fase 1 y Fase 2 aprobadas por el propietario e implementadas (2026-11-16). **D-ORD-05 resuelta el 2026-11-18** (ficha nueva `GET /api/v1/sellers/me/orders`, §5.10, implementada y probada). Siguen pendientes D-ORD-09 (borrado de cuenta, bloqueada por DEC-003) y D-ORD-10 (alineación transversal de `ApiError`).

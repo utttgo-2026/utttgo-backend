@@ -465,7 +465,7 @@ Query: `page` (≥1), `pageSize` (≤50) y `status` opcional (`Pending|Accepted|
 }
 ```
 
-- **Ficha nueva aprobada (D-ORD-05, 2026-11-18)**: es la bandeja «Pedidos Recibidos» del vendedor; no es una de las 42 fichas del Excel.
+- **Ficha nueva aprobada, implementada y probada (D-ORD-05, 2026-11-18)**: es la bandeja «Pedidos Recibidos» del vendedor; no es una de las 42 fichas del Excel. Evidencia: `GetSellerOrdersTests` y `SellerOrdersSecurityTests`.
 - Cada item trae `role: "seller"`; el `sellerId` lo deriva el servidor del perfil autenticado (el cliente nunca lo envía).
 - Solo el rol `Seller` con cuenta `Active`: sin rol → `403 SELLER_ROLE_REQUIRED`; cuenta inactiva → `403 SELLER_ACCOUNT_NOT_ACTIVE`.
 - `/api/v1/orders/mine` **no cambia** (sigue siendo solo del comprador, `role: "buyer"`); para ver el detalle de un pedido ya recibido sigue existiendo `GET /api/v1/orders/{orderId}` (participantes; un tercero recibe `404`).
@@ -539,7 +539,7 @@ La respuesta contiene `id`, `authorId`, `content` y `createdAt`. El contenido se
 - Un tercero recibe `404 ORDER_NOT_FOUND`.
 - Redis o MongoDB no disponibles devuelven `503 CHAT_UNAVAILABLE`.
 
-La purga posterior debe eliminar el historial dentro de tres días de `completedAt`. SignalR, notificaciones push y la purga programada no forman parte de esta entrega.
+La retención se implementa con el índice TTL `createdAt_ttl_3d` de MongoDB sobre `orderMessages.createdAt` (`expireAfterSeconds=259200`), no sobre `completedAt`: el historial se elimina aproximadamente tres días después de cada mensaje y MongoDB ejecuta la purga con su monitor TTL (~60 s). SignalR, notificaciones push y la verificación física de la purga en un entorno controlado quedan fuera de esta entrega.
 
 ## 7. Reseñas (API-030 y API-031)
 
@@ -614,8 +614,8 @@ Códigos en uso: `VALIDATION_ERROR`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INS
 - **Sin eliminación de producto**: no hay DELETE.
 - La eliminación de cuenta anonimiza el perfil local, pausa los productos del vendedor, encola la purga de assets S3, revoca el token actual y elimina los device tokens. No elimina pedidos compartidos ni reseñas o mensajes: Orders, Reviews y Chat deben aplicar sus propias políticas de anonimización/retención usando `deletedUserRef`.
 - La eliminación real debe permanecer deshabilitada en móvil hasta validar en staging los fallos de MongoDB, Redis, Catalog, Supabase y S3. No mostrar éxito por una confirmación visual; el único éxito final de la solicitud es HTTP `204`.
-- **Sin chat ni notificaciones push**: pertenecen a fases posteriores; la Fase 2 de pedidos no emite push (D-ORD-15).
-- **Sin `role` en `/orders/mine`**: siempre `buyer`. El listado del vendedor es la ruta separada `GET /sellers/me/orders` (§5.8) con `role: "seller"`.
+- **Chat REST disponible; sin SignalR ni notificaciones push**: API-037/038 ya están desplegados; la Fase 2 de pedidos no emite push (D-ORD-15) y SignalR/FCM de chat quedan fuera de alcance.
+- **Sin `role` en `/orders/mine`**: siempre `buyer`. El listado del vendedor es la ruta separada `GET /api/v1/sellers/me/orders` (§5.8) con `role: "seller"`, implementada y probada (D-ORD-05).
 - **Sin reseñas tras la entrega**: la entrega no genera automáticamente una reseña (fase 06 pendiente).
 
 ## 10. Cambios incompatibles del contrato (v1.3, 2026-11-16)
