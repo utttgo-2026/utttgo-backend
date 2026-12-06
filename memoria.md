@@ -493,3 +493,8 @@ CD de `c698c22`: la evidencia de CloudWatch confirmó un conflicto de nombre en
 `accountDeletionOperations.recovery_queue`. Se conserva el índice histórico
 `Status, CreatedAt` y se crea `recovery_queue_v2` para `Status, UpdatedAt,
 CreatedAt`; si la definición actual ya usa el nombre anterior, se reutiliza.
+
+CD de `b8d552b`, API-020: creación y verificación final aceptan el índice
+histórico de nombre normalizado solo con la misma definición única. En MongoDB
+7 local, dos inicializadores concurrentes y el verificador pasaron con base
+nueva e índice equivalente; las definiciones incompatibles detuvieron ambos.

@@ -197,3 +197,7 @@ La evidencia de costo $0 está en el **AWS Budget activo** (`utttgo-dev-zero-cos
 4. **CI de implementación futura:** contrastar rutas documentadas con las expuestas y verificar tests, junto con arranque, readiness y limpieza de dependencias temporales incluso al fallar. Esta matriz no sustituye pruebas ejecutadas ni modifica documentos automáticamente.
 
 **Próxima revisión:** tras el cierre del Sprint 1 de la fase 03 (evidencia de despliegue en la EC2), la aprobación del Sprint 2 (catálogo y categorías), resolución técnica de datos compartidos DEC-003, almacenamiento/purga DEC-005, canal de recuperación y ficha de eliminación de producto.
+
+## Evidencia complementaria API-020 — índice de categorías
+
+`CategoryIndexStartupTests` verifica la unicidad por definición durante el arranque concurrente y el chequeo final (MongoDB 7 local). Véase `specs/bloque-2-funcionalidades/api-020-create-category/task.md`.
