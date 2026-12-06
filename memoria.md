@@ -574,3 +574,21 @@ ya está vivo. Las sesiones emitidas antes del despliegue no rotan: si la app
 recibe `401` al renovar debe limpiar credenciales y volver al login. La
 validación E2E con Expo Go real (login, dos renovaciones, logout, `401`) queda
 pendiente del cliente.
+
+## Cierre de huecos de pruebas de seguridad (2026-12-06)
+
+- Se añadieron `AdminCategorySecurityTests`, `SellerOrdersSecurityTests` y
+  `RefreshSecurityTests`. Cubren 401 sin sesión, 403 por rol/estado, 429 por
+  cuota, 503 fail-closed cuando Redis/sesión fallan, validación temprana sin
+  escrituras, aislamiento por propietario y no exposición de tokens.
+- Con ellas los 50 endpoints funcionales tienen prueba de seguridad directa;
+  antes faltaban las tres operaciones de `admin/categories`,
+  `GET /sellers/me/orders` y una prueba dedicada de refresh.
+- Evidencia Release: build sin errores, `dotnet format` sin diferencias,
+  unitarias `439/439`, integración `351/351` y seguridad `230/230`.
+- Se creó `docs/backend-analysis-2026-12-06.md` con el análisis de 34 puntos.
+  Allí se registra que **no se usa CDN**: las imágenes viven en S3 privado y se
+  sirven con URLs presignadas + Rekognition; no es necesario para el MVP y una
+  CDN futura exigiría cuidar permisos y caché sobre el bucket privado.
+- No se modificó código de producción, contratos, infraestructura ni middleware;
+  el cambio quedó acotado a `tests/` y `docs/`.

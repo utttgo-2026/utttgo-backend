@@ -205,16 +205,18 @@ La evidencia de costo $0 está en el **AWS Budget activo** (`utttgo-dev-zero-cos
 ## Primer lote de verificación HTTP: identidad y categorías Admin
 
 Las rutas de esta tabla llevan el prefijo `/api/v1`. Evidencia local: clases en
-`tests/UtttGo.IntegrationTests/` y `EndToEnd/` dentro de ese proyecto. En categorías
+`tests/UtttGo.IntegrationTests/`, `EndToEnd/` dentro de ese proyecto y
+`tests/UtttGo.SecurityTests/` para rechazo y fail-closed. En categorías
 se prueba el servicio real con MongoDB y Redis locales y un doble de sesión.
 
 | Operación | Ficha o decisión | Éxito | Rechazo | Evidencia reproducible |
 |---|---|---|---|---|
-| POST `/auth/refresh` | Excepción DEC-024, ficha `mobile-session-refresh` | 200 con par rotado | 400 inválido; 401 consumido/reemplazado; 429 por cuota | `RefreshEndpointTests`, `RefreshQuotaTests`, `MobileSessionJourneyTests` |
+| POST `/auth/refresh` | Excepción DEC-024, ficha `mobile-session-refresh` | 200 con par rotado | 400 inválido; 401 consumido/reemplazado; 429 por cuota; 503 fail-closed | `RefreshEndpointTests`, `RefreshQuotaTests`, `RefreshSecurityTests`, `MobileSessionJourneyTests` |
 | POST `/auth/logout` | API-003 | 204 | 401 inválido/revocado; 503 si no se puede revocar | `LogoutEndpointTests`; falta verificar el ciclo con Supabase real |
-| POST `/admin/categories` | API-020 | Admin: 201 | Buyer: 403; el Admin puede crear después el mismo nombre | `AdminCategoryJourneyTests` |
-| PATCH `/admin/categories/{categoryId}` | API-021 | Admin: 200 y orden actualizado | Buyer: 403; el nombre no cambia | `AdminCategoryJourneyTests` |
-| DELETE `/admin/categories/{categoryId}` | API-022 | Admin: 204 sin productos; segundo DELETE: 404 | Buyer: 403 y la categoría sigue disponible | `AdminCategoryJourneyTests` |
+| POST `/admin/categories` | API-020 | Admin: 201 | Buyer: 403; 401 sin sesión; 429/503 fail-closed; 0 escrituras | `AdminCategoryJourneyTests`, `AdminCategorySecurityTests` |
+| PATCH `/admin/categories/{categoryId}` | API-021 | Admin: 200 y orden actualizado | Buyer: 403; 401/429/503 fail-closed; 0 escrituras | `AdminCategoryJourneyTests`, `AdminCategorySecurityTests` |
+| DELETE `/admin/categories/{categoryId}` | API-022 | Admin: 204 sin productos; segundo DELETE: 404 | Buyer: 403; 401/429/503 fail-closed; 0 escrituras | `AdminCategoryJourneyTests`, `AdminCategorySecurityTests` |
+| GET `/sellers/me/orders` | D-ORD-05, ficha nueva | Seller: 200 con solo sus pedidos | 401 sin sesión; 403 sin rol/activo; 429/503 fail-closed; el cliente no elige `sellerId` | `GetSellerOrdersTests`, `SellerOrdersSecurityTests` |
 | DELETE `/users/me` | API-005 | 204; token revocado | 409 con pedidos activos, sin cambios destructivos | `AccountDeletionJourneyTests` |
 | GET `/users/me/deletion/{operationId}` | API-005, recuperación | 200 con la prueba correcta | 404 con otra prueba de longitud válida, sin estado de purga ni ID de operación | `AccountDeletionJourneyTests.LostDeleteResponseCanBeRecoveredByOperationStatus` |
 
@@ -224,4 +226,4 @@ Contrato vigente: [ficha de sesión móvil](../specs/bloque-2-funcionalidades/mo
 
 `MobileSessionJourneyTests`: dos hosts HTTP, Redis real compartido y proveedor local simulado; dos rotaciones tras expirar A1, rechazo de replay, logout entre réplicas y carreras con logout/login. No es evidencia de una llamada a Supabase ni de ejecución en un teléfono.
 
-Verificación Release: 439 unitarias, 351 de integración y 199 de seguridad aprobadas. También se comprobó el límite absoluto sobre la ventana de inactividad y el cierre local ante un fallo remoto.
+Verificación Release (2026-12-06, tras cerrar los huecos de pruebas de seguridad): 439 unitarias, 351 de integración y **230 de seguridad** aprobadas (1020 en total). También se comprobó el límite absoluto sobre la ventana de inactividad y el cierre local ante un fallo remoto. Las suites nuevas son `AdminCategorySecurityTests`, `SellerOrdersSecurityTests` y `RefreshSecurityTests`; con ellas los 50 endpoints funcionales tienen prueba de seguridad directa.

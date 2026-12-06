@@ -95,6 +95,9 @@ internal sealed class CatalogProductRepository : IProductRepository
 internal sealed class CatalogCategoryRepository : ICategoryRepository
 {
     public Dictionary<string, CategoryRecord> Categories { get; } = new(StringComparer.Ordinal);
+    public int CreateCalls { get; private set; }
+    public int UpdateCalls { get; private set; }
+    public int DeleteCalls { get; private set; }
     public bool Fail { get; set; }
 
     public Task<CategoryRecord?> FindByIdAsync(string categoryId, CancellationToken cancellationToken)
@@ -123,15 +126,59 @@ internal sealed class CatalogCategoryRepository : ICategoryRepository
     }
 
     public Task<CategoryWriteResult> CreateAsync(string name, string normalizedName, int sortOrder, CancellationToken cancellationToken)
-        => Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Created,
+    {
+        CreateCalls++;
+        if (Fail) throw new InvalidOperationException("internal-secret");
+        return Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Created,
             new CategoryRecord(Guid.NewGuid().ToString("N"), name, true, sortOrder, DateTime.UtcNow, DateTime.UtcNow)));
+    }
 
     public Task<CategoryWriteResult> UpdateAsync(string categoryId, string? name, string? normalizedName,
         int? sortOrder, bool? isActive, CancellationToken cancellationToken)
-        => Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Missing));
+    {
+        UpdateCalls++;
+        if (Fail) throw new InvalidOperationException("internal-secret");
+        return Task.FromResult(new CategoryWriteResult(CategoryWriteOutcome.Missing));
+    }
 
     public Task<CategoryDeleteResult> DeleteIfUnusedAsync(string categoryId, CancellationToken cancellationToken)
-        => Task.FromResult(new CategoryDeleteResult(CategoryDeleteOutcome.Missing));
+    {
+        DeleteCalls++;
+        if (Fail) throw new InvalidOperationException("internal-secret");
+        return Task.FromResult(new CategoryDeleteResult(CategoryDeleteOutcome.Missing));
+    }
+}
+
+internal sealed class AdminCategoryRateLimitGate : IAdminCategoryRateLimitGate
+{
+    public bool Allowed { get; set; } = true;
+    public bool Fail { get; set; }
+
+    public Task<bool> IsAllowedAsync(string adminId, CancellationToken cancellationToken) =>
+        Fail ? throw new InvalidOperationException("internal-secret") : Task.FromResult(Allowed);
+}
+
+internal sealed class NoopCatalogCache : ICatalogCache
+{
+    public int Invalidations { get; private set; }
+
+    public Task<ProductListResponse?> GetProductsAsync(ProductListQuery query, CancellationToken cancellationToken) =>
+        Task.FromResult<ProductListResponse?>(null);
+
+    public Task SetProductsAsync(ProductListQuery query, ProductListResponse response,
+        CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task<CategoryListResponse?> GetCategoriesAsync(int page, int pageSize,
+        CancellationToken cancellationToken) => Task.FromResult<CategoryListResponse?>(null);
+
+    public Task SetCategoriesAsync(int page, int pageSize, CategoryListResponse response,
+        CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task InvalidateAsync(CancellationToken cancellationToken)
+    {
+        Invalidations++;
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class CatalogRateLimitGate : ICatalogRateLimitGate
