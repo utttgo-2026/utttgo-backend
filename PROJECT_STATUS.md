@@ -15,7 +15,7 @@ Estado de producción: **Activo**. La evidencia operativa vigente registra `GET 
 | Reseñas | API-030/031, creación y listado de reseñas |
 | Suspensión | API-040, suspensión/reactivación administrativa |
 | Eliminación resiliente | API-005, anonimización CAS, pausa, revocación y outbox Media/S3 |
-| Chat de pedidos | API-037/038, historial paginado y envío idempotente |
+| Chat de pedidos | API-037/038, historial paginado, envío idempotente y purga TTL; SignalR/FCM pendientes fuera de alcance |
 
 El smoke productivo sanitizado está en `scripts/smoke-prod.ps1`. Requiere `SMOKE_BASE_URL`, `SMOKE_EMAIL` y `SMOKE_PASSWORD` por variables de entorno; solo imprime nombre de sonda, código HTTP y milisegundos. No crea pedidos ni modifica device tokens.
 
@@ -54,7 +54,7 @@ La auditoría de `JWT_SECRET` no encontró referencias en `infra/ssm/` ni en `sc
 
 1. FCM sobre la spec aprobada de `feature/fcm-push`.
 2. Cerrar faltantes baratos de la tabla, empezando por evidencia/configuración no destructiva y compresión/versionamiento solo tras aprobación.
-3. Reviews, Favorites y Chat quedan después de la entrega y no son requisitos del documento vigente; no se trabajarán sin aprobación explícita.
+3. Reviews y el Chat REST (API-037/038) ya están implementados y desplegados; Favorites tiene implementación local documentada. Su evidencia productiva de flujo sigue pendiente. SignalR y FCM de chat permanecen fuera del alcance aprobado y no se trabajarán sin una ficha nueva.
 
 ## 1. Stack, estructura y despliegue
 
@@ -131,7 +131,7 @@ Las rutas se derivan de los atributos de los controladores y de `Program.cs`. La
 | POST | `/api/v1/orders/{orderId}/delivery-confirmations` | Bearer + vendedor | `200`; `401`/`403` `ORDER_FORBIDDEN`/`404` `ORDER_NOT_FOUND`/`409` `ORDER_STATE_CONFLICT`/`ORDER_VERSION_CONFLICT`/`DELIVERY_TOKEN_ALREADY_USED`/`422` `DELIVERY_TOKEN_INVALID`/`DELIVERY_TOKEN_EXPIRED`/`429`/`503` | **Fase 2 (API-029)**: `Ready→Delivered` con CAS (estado, versión y hash del token); fija `deliveredAt`/`completedAt`, marca el token como usado y confirma la reserva de stock. El token es de un solo uso. |
 | GET | `/api/v1/sellers/me/orders` | Bearer + rol `Seller` + cuenta `Active` | `200` (`items`, `page`, `pageSize`, `totalCount`); `400`/`401`/`403` `SELLER_ROLE_REQUIRED`/`SELLER_ACCOUNT_NOT_ACTIVE`/`429`/`503` | **Fase 4, ficha nueva aprobada (D-ORD-05, 2026-11-18)**: Atlas (`orders`, dueño Orders) filtrado por el `sellerId` del perfil autenticado; cada ítem publica `role: "seller"` y los campos de `OrderSummaryResponse`; filtro opcional `status`; rate limit `order-read` fail-closed. `/orders/mine` no cambia. |
 
-Refresh y recuperación de contraseña no son endpoints backend: Supabase Auth es su dueño por DEC-024. Media, FCM, Reviews, logout (API‑003), eliminación de cuenta (API‑005), suspensión (API‑040) y Chat (API‑037/038) tienen implementación local documentada; la evidencia productiva individual queda separada en §0 y en el cierre operativo. La eliminación puntual de producto sigue sin ruta aprobada. SignalR y la evidencia externa de cada flujo permanecen pendientes.
+Refresh y recuperación de contraseña no son endpoints backend: Supabase Auth es su dueño por DEC-024. Media, FCM, Reviews, logout (API‑003), eliminación de cuenta (API‑005), suspensión (API‑040) y Chat (API‑037/038) tienen implementación local documentada; el Chat REST y su purga TTL están desplegados. La evidencia productiva individual queda separada en §0 y en el cierre operativo. La eliminación puntual de producto sigue sin ruta aprobada. SignalR y FCM de chat permanecen pendientes y fuera de alcance; la evidencia externa de cada flujo sigue pendiente.
 
 ## 3. Servicios externos y configuración
 
@@ -143,7 +143,7 @@ Refresh y recuperación de contraseña no son endpoints backend: Supabase Auth e
 | Amazon S3 | `S3MediaObjectStore` | `S3_BUCKET_IMAGES`, `AWS_REGION` | Bucket privado; presigned PUT/GET y purga de assets desde backend. |
 | Amazon Rekognition | `RekognitionImageModerator` | `MODERATION_MIN_CONFIDENCE` | Moderación previa fail-closed integrada en Media. |
 | Firebase Cloud Messaging | `FirebaseAdminNotificationSender` (`FirebaseAdmin 3.4.0`) | `FIREBASE_CREDENTIALS_JSON` o `FIREBASE_CREDENTIALS_PATH` | Implementado en main; el sender queda desactivado si falta la credencial. Falta prueba productiva de envío y limpieza `UNREGISTERED`. |
-| SignalR | **No implementado** | — | Pendiente (fase de chat); con 2 réplicas requiere backplane Redis. |
+| SignalR | **No implementado** | — | Fuera del alcance aprobado de API-037/038; con 2 réplicas requiere backplane Redis. El chat REST funciona por consulta HTTP. |
 
 ## 4. Verificación: sondas externas y suites locales
 
@@ -191,21 +191,21 @@ Evidencia de la Fase 2 de pedidos (2026-11-16, rama `feature/orders-phase2-statu
 | `docs/academic-requirements-phase-02.md`, `docs/decisiones-pendientes-fase-02.md` | Matriz académica y decisiones técnicas pendientes de la fase 02 (OTP, refresh, SemVer). |
 | `docs/qa-api-*.md` | Evidencia de QA local con dobles de API‑001/002/004/006/007/008/039. |
 | `docs/mobile-integration.md` | Guía para el equipo móvil: base HTTPS (`3.129.142.54.nip.io`), OpenAPI/Swagger, JSON real de login y flujo de 3 pasos de verificación de correo antes del login. |
-| `docs/guia-integracion-movil.md` | **Contrato único para el equipo móvil (API-005 actualizado 2026-11-22)**: JSON reales de autenticación, vendedores, catálogo (API-011..015/019) y pedidos (API-023..029), eliminación de cuenta `DELETE /api/v1/users/me`, contrato de error, rate limits por ruta, flujo mínimo de integración y límites conocidos (sin imágenes, sin DELETE de producto). |
+| `docs/guia-integracion-movil.md` | **Contrato único para el equipo móvil (API-005 actualizado 2026-11-22)**: JSON reales de autenticación, vendedores, catálogo (API-011..015/019), pedidos (API-023..029), listado del vendedor D-ORD-05, chat REST (API-037/038), eliminación de cuenta `DELETE /api/v1/users/me`, contrato de error, rate limits por ruta, flujo mínimo de integración y límites conocidos (sin imágenes, sin DELETE de producto). |
 | `specs/phase-02-auth-users/*` | Identidad, usuarios y vendedores: contratos y tareas con gates documentales abiertos (TASK‑AUTH‑002/003/007/008). |
 | `specs/phase-03-catalog-offers/*` | **v2.1 aprobada para el Sprint 1 (vendedor)** por DEC‑019; el Sprint 2 (catálogo y categorías) está implementado (API‑011..015/019) y sus fichas atómicas siguen PENDIENTE de conciliación. |
-| `specs/phase-04-orders-cash/*` | **v0.4**: Fase 1 (API‑023/024/025) y Fase 2 (API‑026/027/028/029) aprobadas por el propietario e implementadas el 2026-11-16; las decisiones D‑ORD‑15..19 registran el diferimiento de notificaciones/Reviews, el QR en el móvil, el alcance de `Rejected` y el tratamiento de los fallos de stock. |
+| `specs/phase-04-orders-cash/*` | **v0.5**: Fase 1 (API‑023/024/025) y Fase 2 (API‑026/027/028/029) aprobadas e implementadas el 2026-11-16; ficha nueva `GET /api/v1/sellers/me/orders` (D-ORD-05) implementada y probada el 2026-11-18; las decisiones D‑ORD‑15..19 registran el diferimiento de notificaciones/Reviews, el QR en el móvil, el alcance de `Rejected` y el tratamiento de los fallos de stock. |
 | `specs/cross-cutting/api-health-probe/*` | v1.1: ficha de `GET /health` (HP‑01..HP‑11) con el fix del registro de la sonda en CD‑1. |
 | `specs/cross-cutting/ci-cd-devsecops/*` | Requisitos, secuencia y tareas de CI‑1/CD‑1 con la evidencia del run verde y el nuevo camino de despliegue por SSM. |
 | `specs/cross-cutting/infra-aws-free-tier/*` | INFRA‑01..15: IaC aplicada y cierre verificado (SG sin 22, Budget con alerta, CORS estricto, logs en CloudWatch Logs); pendientes el `description` del SG, el backend remoto de estado y el build de la imagen en CI. |
-| `specs/phase-07-chat-realtime/spec.md` | Borrador funcional del chat temporal (DEC‑005); sin persistencia ni purgas. |
+| `specs/phase-07-chat-realtime/spec.md` | Contrato del chat temporal (DEC‑005): API-037/038 REST y purga TTL implementados y desplegados; SignalR/FCM fuera de alcance. |
 
 ## 6. Faltantes o configuraciones a revisar
 
 - **TLS y dominio:** el flujo usa el hostname `3.129.142.54.nip.io` o `TLS_DOMAIN` configurado, Let's Encrypt por `webroot`, redirección HTTP `301` y HSTS. CD-1 es fail-closed: si Certbot, `nginx -t` o `GET https://<dominio>/health` no responden `200`, detiene el stack y el job falla. La evidencia productiva debe actualizarse después del siguiente despliegue.
 - **Media e imágenes (fase 05):** existen `AWSSDK.S3` y Rekognition, presigned PUT/GET, estados CAS y pruebas locales con Mongo/Redis/LocalStack. La aceptación de IAM, privacidad S3 y proveedor real sigue pendiente; la evidencia local no basta para afirmar producción.
 - **Catálogo (Sprint 2 de la fase 03):** `products` y `categories` **ya existen** (API‑011..015/019: búsqueda, filtros, publicación y disponibilidad del vendedor); sus fichas atómicas siguen PENDIENTE de conciliación y no hay filtro público `sellerId` ni “mis productos” (decisión registrada para la iteración siguiente).
-- **Pedidos (Fases 1 y 2 de la fase 04):** API‑023/024/025 y API‑026/027/028/029 implementadas con `orders` y `orderAuditLogs`; el PR #25 está fusionado (`cac164f`) pero **falta el despliegue por CD‑1** (el CI‑1 del merge commit falló por el flake del contenedor de MongoDB en la E2E y el CD‑1 quedó *skipped*; el arreglo está en el **PR #26 con CI‑1 en verde**, pendiente de fusión). La notificación push (fase 08) y el hecho de Reviews (fase 06) siguen diferidos por D‑ORD‑15. No hay listado de pedidos del vendedor (D‑ORD‑05 sin aprobar).
+- **Pedidos (Fases 1 y 2 de la fase 04):** API‑023/024/025 y API‑026/027/028/029 implementadas con `orders` y `orderAuditLogs`; el PR #25 está fusionado (`cac164f`) pero **falta el despliegue por CD‑1** (el CI‑1 del merge commit falló por el flake del contenedor de MongoDB en la E2E y el CD‑1 quedó *skipped*; el arreglo está en el **PR #26 con CI‑1 en verde**, pendiente de fusión). La notificación push (fase 08) y el hecho de Reviews (fase 06) siguen diferidos por D‑ORD‑15. El listado de pedidos del vendedor existe en `GET /api/v1/sellers/me/orders` (D‑ORD‑05, implementado y probado con `GetSellerOrdersTests` y `SellerOrdersSecurityTests`).
 - **Sesiones:** API‑003 logout está fusionada; refresh, recuperación y verificación de correo pertenecen a Supabase Auth por DEC-024. La evidencia productiva y la coordinación móvil siguen pendientes.
 - **OTP y correo:** el backend no envía ni verifica OTP; el móvil usa operaciones Supabase (`verifyOtp`/`resend`). SMTP institucional y costo cero siguen pendientes (TASK‑AUTH‑002).
 - **Middleware de autenticación y CORS:** no hay `AddAuthentication()`/`UseAuthentication()`; la validación del JWT se hace por servicio con gate de Redis. No hay política CORS (irrelevante para móvil nativo; necesaria si hay cliente web).

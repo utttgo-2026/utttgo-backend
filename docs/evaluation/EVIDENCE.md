@@ -61,7 +61,7 @@ y, señaladas aparte, las dos rutas operativas no incluidas en ese JSON.
 | `/api/v1/orders/{orderId}/status` | PATCH | `api-027-update-order-status` | Sí |
 | `/api/v1/orders/{orderId}/delivery-token` | POST | `api-028-delivery-token` | Sí |
 | `/api/v1/orders/{orderId}/delivery-confirmations` | POST | `api-029-confirm-delivery` | Sí |
-| `/api/v1/sellers/me/orders` | GET | D-ORD-05; fuente de Orders | Sí, fuente DEC |
+| `/api/v1/sellers/me/orders` | GET | D-ORD-05; fuente de Orders (`specs/phase-04-orders-cash/spec.md` §5.10) | Sí; implementado y probado (`GetSellerOrdersTests`, `SellerOrdersSecurityTests`) |
 | `/api/v1/notifications` | GET | `api-035-list-notifications` | Sí |
 | `/api/v1/notifications/{notificationId}/read` | PATCH | `api-036-mark-notification-read` | Sí |
 | `/api/v1/notifications/device-tokens` | POST | No se encontró ficha específica | No |
@@ -78,7 +78,7 @@ y, señaladas aparte, las dos rutas operativas no incluidas en ese JSON.
 | `/api/v1/auth/logout` | POST | `api-003-logout` | Sí |
 | `/api/v1/favorites` | GET | `api-032-list-favorites` | Sí |
 | `/api/v1/favorites/{productId}` | PUT, DELETE | `api-033-add-favorite`, `api-034-remove-favorite` | Sí |
-| `/api/v1/orders/{orderId}/messages` | GET, POST | `api-037-order-messages-list`, `api-038-send-order-message` | Sí |
+| `/api/v1/orders/{orderId}/messages` | GET, POST | `api-037-order-messages-list`, `api-038-send-order-message` | Sí; REST y purga TTL desplegados; SignalR/FCM fuera de alcance |
 | `/api/v1/admin/categories` | POST | `api-020-create-category` | Sí |
 | `/api/v1/admin/categories/{categoryId}` | PATCH, DELETE | `api-021-update-category`, `api-022-deactivate-category` | Sí |
 | `/api/v1/categories` | GET | `api-019-list-categories` | Sí |
@@ -89,6 +89,8 @@ y, señaladas aparte, las dos rutas operativas no incluidas en ese JSON.
 | `/api/v1/admin/users` | GET | `api-039-list-users` | Sí |
 | `/api/v1/admin/users/{userId}/status` | PATCH | `api-040-update-user-status` | Sí |
 | `/api/v1/admin/reports/weekly` | GET | `api-042-weekly-reports` | Sí |
+
+**Chat API-037/038:** REST y purga TTL (`createdAt_ttl_3d`, `expireAfterSeconds=259200`) implementados y desplegados; SignalR y FCM de mensajes quedan fuera del alcance aprobado y pendientes. **D-ORD-05:** `GET /api/v1/sellers/me/orders` implementado y probado (`GetSellerOrdersTests`, `SellerOrdersSecurityTests`).
 
 Rutas operativas adicionales del host, **fuera de `paths` del snapshot**:
 
