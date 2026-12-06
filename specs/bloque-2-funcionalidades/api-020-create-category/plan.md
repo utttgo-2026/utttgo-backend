@@ -12,6 +12,10 @@ Catalog ya dispone de modelo, repositorio, API-019 y caché. Reutilizar gate JWT
 
 ## Componentes involucrados
 
+Al arrancar, Catalog y el verificador final comparten la comprobación del índice
+único ascendente sobre `normalizedName` (sin filtros ni sparse, collation simple).
+Se admite el nombre histórico `normalizedName_1` o el canónico `normalizedName_unique`.
+
 | Capa | Archivo previsto | Responsabilidad |
 |---|---|---|
 | API | `src/UTTTGO.Api/Modules/Catalog/Controllers/AdminCategoriesController.cs`, `Contracts/CreateCategoryRequest.cs`, `Contracts/CategoryResponse.cs`, `Validators/CreateCategoryRequestValidator.cs` | POST/DTO/whitelist y error. |

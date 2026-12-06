@@ -8,6 +8,10 @@ Estado de aprobación de la ficha: APROBADA
 
 ## Tareas ejecutables sin cambiar contrato
 
+Evidencia de compatibilidad del índice: `CategoryIndexStartupTests` ejecuta dos
+inicializadores y el verificador final contra MongoDB 7, incluyendo rechazo de
+índices no únicos, parciales, sparse, descendentes o de collation distinta.
+
 Las tareas DEV-API020-01..04 están READY; no se introduce slug.
 
 ## Tareas bloqueadas hasta decisión y gates SDD

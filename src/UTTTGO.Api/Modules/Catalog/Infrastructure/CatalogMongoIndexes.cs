@@ -37,14 +37,22 @@ public sealed class CatalogMongoIndexes(MongoStore store, IOptions<MongoOptions>
                     new CreateIndexOptions<ProductDocument> { Name = "status_normalizedName_asc" })
             ], cancellationToken);
 
-            await categories.Indexes.CreateManyAsync(
-            [
+            await categories.Indexes.CreateOneAsync(
                 new CreateIndexModel<CategoryDocument>(categoryKeys.Ascending(category => category.IsActive)
                     .Ascending(category => category.SortOrder).Ascending(category => category.Name),
-                    new CreateIndexOptions<CategoryDocument> { Name = "isActive_sortOrder_name" }),
-                new CreateIndexModel<CategoryDocument>(categoryKeys.Ascending(category => category.NormalizedName),
-                    new CreateIndexOptions<CategoryDocument> { Name = "normalizedName_unique", Unique = true })
-            ], cancellationToken);
+                    new CreateIndexOptions<CategoryDocument> { Name = "isActive_sortOrder_name" }), cancellationToken: cancellationToken);
+            using var cursor = await categories.Indexes.ListAsync(cancellationToken);
+            if (!CategoryNameIndex.IsPresent(await cursor.ToListAsync(cancellationToken)))
+                await categories.Indexes.CreateOneAsync(new CreateIndexModel<CategoryDocument>(
+                    categoryKeys.Ascending(category => category.NormalizedName),
+                    new CreateIndexOptions { Name = CategoryNameIndex.Name, Unique = true, Collation = Collation.Simple }),
+                    cancellationToken: cancellationToken);
+        }
+        catch (MongoException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Raw server messages (e.g. duplicate keys) may contain document values.
+            logger.LogCritical("MongoDB Catalog index initialization failed ({ErrorType}).", ex.GetType().Name);
+            throw new InvalidOperationException("MongoDB Catalog index initialization failed.");
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {

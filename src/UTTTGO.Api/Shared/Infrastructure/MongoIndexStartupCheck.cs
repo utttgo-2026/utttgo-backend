@@ -12,7 +12,7 @@ public sealed class MongoIndexStartupCheck(MongoStore store, IOptions<MongoOptio
         ("users", "supabaseUserId_unique"),
         ("sellers", "ownerUserId_unique"),
         ("favorites", "userId_productId_unique"),
-        ("categories", "normalizedName_unique"),
+        ("categories", CategoryNameIndex.Name),
         ("orders", "buyerUserId_idempotencyKey_unique"),
         ("notificationOutbox", "idempotencyKey_unique"),
         ("orderMessages", "orderId_authorId_idempotencyKey_unique"),
@@ -34,10 +34,10 @@ public sealed class MongoIndexStartupCheck(MongoStore store, IOptions<MongoOptio
         {
             var collection = store.Database.GetCollection<BsonDocument>(group.Key);
             using var cursor = await collection.Indexes.ListAsync(cancellationToken);
-            var names = (await cursor.ToListAsync(cancellationToken))
-                .Select(index => index.GetValue("name", "").AsString)
-                .ToHashSet(StringComparer.Ordinal);
-            missing.AddRange(group.Where(item => !names.Contains(item.Index))
+            var indexes = await cursor.ToListAsync(cancellationToken);
+            missing.AddRange(group.Where(item => !(item.Collection == "categories"
+                    ? CategoryNameIndex.IsPresent(indexes)
+                    : indexes.Any(index => index["name"] == item.Index)))
                 .Select(item => $"{item.Collection}.{item.Index}"));
         }
 
