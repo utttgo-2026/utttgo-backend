@@ -498,3 +498,29 @@ CD de `b8d552b`, API-020: creación y verificación final aceptan el índice
 histórico de nombre normalizado solo con la misma definición única. En MongoDB
 7 local, dos inicializadores concurrentes y el verificador pasaron con base
 nueva e índice equivalente; las definiciones incompatibles detuvieron ambos.
+
+## Guía para repetir un despliegue (CD #325–331, 2026-12-06 UTC)
+
+- **Git:** después de fusionar un PR, otro push a su rama no actualiza `main`.
+  Un reintento de CD reutiliza el SHA original, aunque cambie el digest del build.
+  Abrir un PR nuevo, revisar y fusionar; esperar CI verde del push a `main` y
+  comprobar el SHA del nuevo CD antes de interpretar sus logs.
+- **AWS/CD:** según el propietario, la cuenta `773138022823` tiene la SCP
+  restrictiva `p-d6albrwg` y no utiliza un rol GitHub OIDC para desplegar.
+  El job `deploy` usa los secrets `AWS_ACCESS_KEY_ID` y `AWS_SECRET_ACCESS_KEY`
+  del environment `production`: mismo par activo, sin espacios, comillas ni
+  saltos de línea. No registrar sus valores. Un error de firma ocurre antes de
+  SSM; si la imagen ya se descargó, diagnosticar el proceso, no las credenciales.
+- **Arranque:** exigir `MONGODB_URI`, índices críticos y dos réplicas sanas.
+  `exit: 0` durante un reinicio es una instantánea, no un arranque exitoso.
+  El aviso de Firebase desactiva FCM; Redis sano tampoco acredita la API.
+  Buscar la primera excepción del inicializador en la ventana UTC del run.
+  PR #85: `recovery_queue` tenía dos definiciones. PR #86: `categories` tenía
+  un alias histórico. Comparar claves ordenadas, unicidad, filtros y collation;
+  nunca borrar índices automáticamente ni relajar la comprobación.
+- **CD #331, `6fba8af`, 01:38–01:41 UTC:** la evidencia del run identifica
+  `MongoCommandException` en `ChatMongoIndexes`: `orderMessages` ya tiene el
+  índice `orderId_1_authorId_1_idempotencyKey_1` bajo otro nombre. El arranque
+  y el verificador final ahora aceptan ese alias solo si es equivalente al
+  índice compuesto único. Comprobar también TTL, 2/2 sanas y HTTPS 200 en el
+  siguiente CD; este diagnóstico no acredita que producción esté recuperada.

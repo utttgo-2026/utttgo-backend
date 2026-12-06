@@ -55,15 +55,17 @@ public sealed class ChatMongoIndexes(MongoStore store, IOptions<MongoOptions> op
                 new CreateIndexModel<OrderMessageDocument>(Builders<OrderMessageDocument>.IndexKeys
                     .Ascending(x => x.OrderId).Ascending(x => x.CreatedAt).Ascending(x => x.Id)),
                 new CreateIndexModel<OrderMessageDocument>(Builders<OrderMessageDocument>.IndexKeys
-                     .Ascending(x => x.OrderId).Ascending(x => x.AuthorId).Ascending(x => x.IdempotencyKey),
-                     new CreateIndexOptions { Unique = true, Name = "orderId_authorId_idempotencyKey_unique" }),
-                new CreateIndexModel<OrderMessageDocument>(Builders<OrderMessageDocument>.IndexKeys
                     .Ascending(x => x.CreatedAt),
                     new CreateIndexOptions<OrderMessageDocument>
                     {
                         Name = "createdAt_ttl_3d",
                         ExpireAfter = TimeSpan.FromSeconds(259200)
-                    })], cancellationToken: ct);
+                     })], cancellationToken: ct);
+            using var cursor = await c.Indexes.ListAsync(ct);
+            if (!ChatIdempotencyIndex.IsPresent(await cursor.ToListAsync(ct)))
+                await c.Indexes.CreateOneAsync(new CreateIndexModel<OrderMessageDocument>(Builders<OrderMessageDocument>.IndexKeys
+                    .Ascending(x => x.OrderId).Ascending(x => x.AuthorId).Ascending(x => x.IdempotencyKey),
+                    new CreateIndexOptions { Unique = true, Name = ChatIdempotencyIndex.Name, Collation = Collation.Simple }), cancellationToken: ct);
         }
         catch (Exception ex) when (!ct.IsCancellationRequested)
         {
