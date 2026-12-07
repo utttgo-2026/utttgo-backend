@@ -21,6 +21,9 @@ public static class NotificationEventKeys
 {
     public static string For(string eventType, string orderId, string status) =>
         $"{eventType}:{orderId}:{status}";
+
+    public static string ForRecipient(string eventType, string orderId, string status, string recipientRole) =>
+        $"{For(eventType, orderId, status)}:{recipientRole}";
 }
 
 public interface IDeviceTokenStore

@@ -156,7 +156,7 @@ public sealed class NotificationOutboxDispatcher(MongoStore store, IDeviceTokenS
                 try
                 {
                     var message = new NotificationMessage(item.EventType, item.RecipientUserId,
-                        "Actualización de pedido", item.EventType == "order.created" ? "Tienes un nuevo pedido." : item.EventType == "order.ready" ? "Tu pedido está listo para recoger." : "Tu pedido tiene una actualización.",
+                        "Actualización de pedido", BodyFor(item),
                          new Dictionary<string, string>
                          {
                              ["eventType"] = item.EventType,
@@ -185,6 +185,13 @@ public sealed class NotificationOutboxDispatcher(MongoStore store, IDeviceTokenS
             await ScheduleRetryAsync(collection, item, delay, ct);
         }
     }
+
+    private static string BodyFor(NotificationOutboxDocument item) =>
+        item.EventType == "order.created"
+            ? "Tienes un nuevo pedido."
+            : item.EventType == "order.ready" || string.Equals(item.Status, "Ready", StringComparison.Ordinal)
+                ? "Tu pedido está listo para recoger."
+                : "Tu pedido tiene una actualización.";
 
     private async Task<NotificationOutboxDocument?> ClaimAsync(
         IMongoCollection<NotificationOutboxDocument> collection, CancellationToken ct)
