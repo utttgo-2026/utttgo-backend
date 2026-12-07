@@ -81,6 +81,36 @@ public sealed class NotificationOutboxConcurrencyTests
         sender.Message!.Data["eventId"].Should().Be(eventId);
     }
 
+    [Fact]
+    public async Task DispatcherUsesReadyBodyWhenOnlyTheStatusIsReady()
+    {
+        await using var host = await EndToEndHost.StartAsync();
+        var mongo = host.Services.GetRequiredService<UTTTGO.Api.Shared.Infrastructure.MongoStore>();
+        var collection = host.Database.GetCollection<NotificationOutboxDocument>("notificationOutbox");
+        await collection.InsertOneAsync(new NotificationOutboxDocument
+        {
+            Id = ObjectId.GenerateNewId(),
+            EventType = "order.status.changed",
+            RecipientUserId = "buyer-user",
+            OrderId = "order-ready",
+            Status = "Ready",
+            CorrelationId = "correlation",
+            IdempotencyKey = "order.status.changed:order-ready:Ready",
+            ProcessingStatus = "Pending",
+            CreatedAt = DateTime.UtcNow
+        });
+
+        var sender = new RecordingSender();
+        var dispatcher = new NotificationOutboxDispatcher(mongo, new RecordingTokens(), sender,
+            NullLogger<NotificationOutboxDispatcher>.Instance);
+        await dispatcher.StartAsync(CancellationToken.None);
+
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        await dispatcher.StopAsync(CancellationToken.None);
+
+        sender.Message!.Body.Should().Be("Tu pedido está listo para recoger.");
+    }
+
     private sealed class RecordingSender : INotificationSender
     {
         public int Messages;

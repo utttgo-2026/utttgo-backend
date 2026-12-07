@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using UTTTGO.Api.Modules.Identity.Application;
+using UTTTGO.Api.Modules.Notifications.Application;
 using UTTTGO.Api.Modules.Orders.Application;
 using UTTTGO.Api.Modules.Orders.Contracts;
 using Xunit;
@@ -18,10 +19,12 @@ public sealed class OrderTransitionServiceTests
 
     private static CancelOrderService CancelService(OrdersRepository orders, OrdersAuditWriter audit,
         CatalogOrderProducts catalog, OrdersRateLimitGate? gate = null,
-        AuthenticatedProfileDouble? profile = null) =>
+        AuthenticatedProfileDouble? profile = null, NotificationPublisher? notifications = null,
+        SellerOrderProfiles? sellers = null) =>
         new(profile ?? new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
-            gate ?? new OrdersRateLimitGate(), orders, catalog, audit,
-            NullLogger<CancelOrderService>.Instance);
+            gate ?? new OrdersRateLimitGate(), orders, catalog,
+            sellers ?? new SellerOrderProfiles { Profile = OrderFixtures.Seller() }, audit,
+            NullLogger<CancelOrderService>.Instance, notifications);
 
     private static UpdateOrderStatusService StatusService(OrdersRepository orders, OrdersAuditWriter audit,
         CatalogOrderProducts catalog, OrdersRateLimitGate? gate = null,
@@ -48,6 +51,49 @@ public sealed class OrderTransitionServiceTests
         catalog.ReleaseCalls.Should().Be(1);
         audit.Records.Should().ContainSingle(record => record.Action == "Cancelled" &&
             record.ActorRole == "buyer" && record.ToStatus == OrderStatus.CancelledByBuyer);
+    }
+
+    [Fact]
+    public async Task BuyerCancellationNotifiesTheBuyerAndTheSellerOwner()
+    {
+        var orders = RepositoryWith(OrderFixtures.Order());
+        var audit = new OrdersAuditWriter();
+        var catalog = new CatalogOrderProducts();
+        var notifications = new NotificationPublisher();
+
+        var result = await CancelService(orders, audit, catalog, notifications: notifications).CancelAsync(
+            "token", OrderFixtures.OrderId, "correlation", CancellationToken.None);
+
+        result.Outcome.Should().Be(CancelOrderOutcome.Cancelled);
+        notifications.Events.Should().HaveCount(2);
+        notifications.Events.Should().ContainSingle(notification =>
+            notification.RecipientUserId == OrderFixtures.BuyerUserId &&
+            notification.Key == NotificationEventKeys.For("order.status.changed", OrderFixtures.OrderId,
+                OrderStatus.CancelledByBuyer));
+        notifications.Events.Should().ContainSingle(notification =>
+            notification.RecipientUserId == OrderFixtures.SellerUserId &&
+            notification.Key == NotificationEventKeys.ForRecipient("order.status.changed", OrderFixtures.OrderId,
+                OrderStatus.CancelledByBuyer, "seller"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task BuyerCancellationSucceedsWhenTheSellerRecipientCannotBeResolved(bool failLookup)
+    {
+        var orders = RepositoryWith(OrderFixtures.Order());
+        var audit = new OrdersAuditWriter();
+        var catalog = new CatalogOrderProducts();
+        var notifications = new NotificationPublisher();
+        var sellers = new SellerOrderProfiles { Profile = null, Fail = failLookup };
+
+        var result = await CancelService(orders, audit, catalog, notifications: notifications,
+            sellers: sellers).CancelAsync("token", OrderFixtures.OrderId, "correlation", CancellationToken.None);
+
+        result.Outcome.Should().Be(CancelOrderOutcome.Cancelled);
+        orders.Orders[OrderFixtures.OrderId].Status.Should().Be(OrderStatus.CancelledByBuyer);
+        notifications.Events.Should().ContainSingle(notification =>
+            notification.RecipientUserId == OrderFixtures.BuyerUserId);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using UTTTGO.Api.Modules.Catalog.Application;
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Notifications.Application;
 using UTTTGO.Api.Modules.Orders.Contracts;
+using UTTTGO.Api.Modules.Sellers.Application;
 
 namespace UTTTGO.Api.Modules.Orders.Application;
 
@@ -29,7 +30,7 @@ public sealed record CancelOrderResult(CancelOrderOutcome Outcome,
 
 public sealed class CancelOrderService(IAuthenticatedLocalProfileReader profiles,
     IOrdersRateLimitGate rateLimit, IOrderRepository orders, ICatalogOrderProducts catalog,
-    IOrderAuditWriter audit, ILogger<CancelOrderService> logger,
+    ISellerOrderProfiles sellers, IOrderAuditWriter audit, ILogger<CancelOrderService> logger,
     INotificationEventPublisher? notifications = null) : ICancelOrderService
 {
     public async Task<CancelOrderResult> CancelAsync(string token, string orderId, string correlationId,
@@ -90,16 +91,20 @@ public sealed class CancelOrderService(IAuthenticatedLocalProfileReader profiles
             if (transitioned)
             {
                 await WriteAuditAsync(current, profile.Id, "buyer", correlationId, cancellationToken);
-                try
+                if (notifications is not null)
                 {
-                    if (notifications is not null)
-                        await notifications.PublishAsync("order.status.changed", current.BuyerUserId, current.OrderId,
-                            current.Status, correlationId,
+                    try
+                    {
+                        await notifications.PublishAsync("order.status.changed", current.BuyerUserId,
+                            current.OrderId, current.Status, correlationId,
                             NotificationEventKeys.For("order.status.changed", current.OrderId, current.Status),
                             cancellationToken);
+                    }
+                    catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                    { logger.LogWarning("Notification outbox could not record cancellation {OrderId}.", current.OrderId); }
+
+                    await PublishSellerCancellationAsync(notifications, current, correlationId, cancellationToken);
                 }
-                catch (Exception) when (!cancellationToken.IsCancellationRequested)
-                { logger.LogWarning("Notification outbox could not record cancellation {OrderId}.", current.OrderId); }
             }
 
             return new(transitioned ? CancelOrderOutcome.Cancelled : CancelOrderOutcome.AlreadyCancelled,
@@ -109,6 +114,31 @@ public sealed class CancelOrderService(IAuthenticatedLocalProfileReader profiles
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return new(CancelOrderOutcome.Unavailable);
+        }
+    }
+
+    private async Task PublishSellerCancellationAsync(INotificationEventPublisher publisher,
+        OrderRecord order, string correlationId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var seller = await sellers.FindOrderProfileAsync(order.SellerId, cancellationToken);
+            if (string.IsNullOrWhiteSpace(seller?.OwnerUserId))
+            {
+                logger.LogWarning("Cancellation notification recipient could not be resolved for order {OrderId}.",
+                    order.OrderId);
+                return;
+            }
+
+            await publisher.PublishAsync("order.status.changed", seller.OwnerUserId, order.OrderId,
+                order.Status, correlationId,
+                NotificationEventKeys.ForRecipient("order.status.changed", order.OrderId, order.Status, "seller"),
+                cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("Notification outbox could not record seller cancellation {OrderId}.",
+                order.OrderId);
         }
     }
 
