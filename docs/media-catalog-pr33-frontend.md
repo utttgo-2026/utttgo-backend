@@ -33,7 +33,7 @@ Expo Go debe validar el tamaño binario antes de solicitar la URL y mostrar un
 error si excede **4 000 000 bytes**, sin comprimir ni transformar automáticamente.
 MIME `image/jpeg`, `image/png` o `image/webp` y extensión correspondiente.
 La URL expira a más tardar en 5 minutos; el backend comprueba tamaño y MIME
-del objeto real con S3 HEAD y comprueba firma binaria antes de llamar a Azure durante la confirmación. El estado inicial en
+del objeto real con S3 HEAD y comprueba firma binaria antes de llamar a Amazon Rekognition durante la confirmación. El estado inicial en
 Mongo es `PendingUpload`.
 
 ## 2. Confirmar subida y leer estado
@@ -71,8 +71,11 @@ La lectura del estado propio es
 
 En estado `Approved`, `imageUrl` e `imageUrlExpiresAt` son URL GET presignada
 y caducidad UTC; en los demás estados son `null`. Otro propietario recibe
-`404 ASSET_NOT_FOUND`. Actualmente **no hay umbrales aprobados ni configuración
-Azure**, por lo que una confirmación real no puede producir `Approved`.
+`404 ASSET_NOT_FOUND`. Amazon Rekognition se configura con
+`MODERATION_MIN_CONFIDENCE` (por defecto `75`); la evidencia de una llamada real
+en un entorno AWS controlado sigue pendiente
+(`docs/media-rekognition-controlled-validation.md`), por lo que no debe
+prometerse `Approved` hasta completar esa validación.
 
 ## 3. Crear y consultar producto
 
@@ -165,7 +168,8 @@ versión del producto es interno (`409 PRODUCT_CONFLICT` ante carrera).
   PATCH quitar/conservar, visualización de URL GET temporal cuando aparezca;
   OpenAPI versionado y E2E local documentan el flujo.
 - **No prometer aún fotografía real aprobada:** PUT/GET requieren bucket privado
-  e IAM de AWS verificados en entorno controlado; análisis real requiere endpoint
-  y clave Azure por secretos y umbrales de cuatro categorías aprobados por el
-  equipo. Mientras falten, la moderación es fail-closed y Catalog rechazará
-  `mediaAssetId` no `Approved`. LocalStack no demuestra privacidad AWS.
+  e IAM de AWS verificados en entorno controlado; la moderación real la ejecuta
+  Amazon Rekognition con `MODERATION_MIN_CONFIDENCE` (por defecto `75`) y su
+  evidencia en AWS sigue pendiente. Mientras falte, la moderación es fail-closed
+  y Catalog rechazará `mediaAssetId` no `Approved`. LocalStack no demuestra
+  privacidad AWS.

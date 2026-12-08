@@ -1,6 +1,6 @@
 # Guía de integración móvil · UTTT-GO Backend
 
-> Versión 1.7 · 2026-11-26 · Contrato de integración para eliminación segura; la eliminación real permanece deshabilitada hasta cerrar staging.
+> Versión 1.8 · 2026-12-08 · Incluye el flujo real de imágenes de producto (Media + S3 + Rekognition). La eliminación real de cuenta permanece deshabilitada hasta cerrar staging.
 > Fuente canónica: `docs/constitution.md` y `docs/traceability.md`; el documento OpenAPI vivo es `GET /openapi/v1.json` y la consola de lectura es `GET /openapi`.
 
 ## 1. Entorno y transporte
@@ -103,7 +103,7 @@ Errores: `401 UNAUTHORIZED` si falta el header, el JWT es inválido, expiró o y
 }
 ```
 
-`PATCH` acepta **solo** `displayName` y `phone` (whitelist estricta; cualquier otro campo → `400 VALIDATION_ERROR`). `avatarUrl` siempre es `null`: no hay Media/imágenes todavía.
+`PATCH` acepta **solo** `displayName` y `phone` (whitelist estricta; cualquier otro campo → `400 VALIDATION_ERROR`). `avatarUrl` sigue siendo `null`: el perfil no integra todavía Media de avatar (Media solo se usa para imágenes de producto, §4.7).
 
 ## 3. Vendedores (API-008, API-009, API-010, API-039)
 
@@ -222,13 +222,13 @@ Mismo objeto `ProductResponse`. `404 PRODUCT_NOT_FOUND` si el producto no existe
   "categoryId": "6afb4bf7b74aeb07483052d1",
   "price": 55.50,
   "stock": 10,
-  "imageUrl": null
+  "mediaAssetId": "507f1f77bcf86cd799439011"
 }
 ```
 
-El cliente **no** envía `sellerId`, `status`, `version` ni `categoryName`: el backend los deduce (el vendedor del token, la categoría enviada). Errores: `400 VALIDATION_ERROR`, `401`, `403 SELLER_ROLE_REQUIRED` / `SELLER_ACCOUNT_NOT_ACTIVE`, `404 CATEGORY_NOT_FOUND`, `422 IMAGE_NOT_AVAILABLE`, `429`, `503`.
+El cliente **no** envía `sellerId`, `status`, `version` ni `categoryName`: el backend los deduce (el vendedor del token, la categoría enviada). Errores: `400 VALIDATION_ERROR`, `401`, `403 SELLER_ROLE_REQUIRED` / `SELLER_ACCOUNT_NOT_ACTIVE`, `404 CATEGORY_NOT_FOUND`, `422 IMAGE_NOT_AVAILABLE` / `IMAGE_NOT_APPROVED`, `429`, `503 MEDIA_PROMOTION_FAILED` / `CATALOG_UNAVAILABLE`.
 
-`imageUrl` es **opcional** y puede omitirse o enviarse en `null`. Mientras no exista el módulo Media (S3 presigned + moderación con Amazon Rekognition, fase 05), el backend **no almacena** ninguna imagen: si llega con valor no vacío responde `422 IMAGE_NOT_AVAILABLE` y el producto se publica sin foto. La app móvil debe enviarlo en `null` u omitirlo.
+`mediaAssetId` es **opcional**: si se omite, el producto se publica sin foto. Si se envía, debe ser un asset propio en estado `Approved` (ver §4.7); de lo contrario responde `422 IMAGE_NOT_APPROVED`. El campo legado `imageUrl` solo se acepta en `null` o ausente: cualquier valor no vacío responde `422 IMAGE_NOT_AVAILABLE`. La app móvil nunca construye URLs de imagen ni envía `imageUrl` con valor.
 
 ### 4.5 `PATCH /api/v1/products/{productId}` → `200` (Bearer, dueño)
 
@@ -238,6 +238,8 @@ El cliente **no** envía `sellerId`, `status`, `version` ni `categoryName`: el b
 
 Solo el dueño (verificado por recurso). `409 PRODUCT_CONFLICT` si el `version` quedó desactualizado: releer y reintentar.
 
+`PATCH` también acepta `mediaAssetId` para **agregar**, **reemplazar** (`"mediaAssetId": "<otro asset propio Approved>"`) o **quitar** (`"mediaAssetId": null`) la foto; omitirlo conserva la imagen actual. El asset debe ser propio y `Approved`, igual que en `POST` (`422 IMAGE_NOT_APPROVED` en caso contrario). No acepta `categoryId`, `sellerId`, `status` ni `version` (whitelist estricta → `400 VALIDATION_ERROR`).
+
 ### 4.6 `PATCH /api/v1/products/{productId}/availability` → `200` (Bearer, dueño)
 
 ```json
@@ -245,6 +247,67 @@ Solo el dueño (verificado por recurso). `409 PRODUCT_CONFLICT` si el `version` 
 ```
 
 `Active` publica y `Paused` pausa la publicación. Pausar **nunca** altera el stock.
+
+### 4.7 Imágenes de producto: Media + S3 + Rekognition
+
+Base: `https://3.129.142.54.nip.io`. Todas las rutas de Media requieren `Authorization: Bearer <accessToken>` y un perfil `AccountStatus = "Active"` con rol `Seller` y `sellerId` (ver §3.1). Sin rol de vendedor: `403 SELLER_ROLE_REQUIRED`. La imagen se sube **directo a S3**; el backend nunca recibe bytes ni URLs del cliente.
+
+**Paso 1 — Solicitar intención de subida** (`POST /api/v1/media/upload-url` → `201`)
+
+```json
+{ "fileName": "producto.jpg", "mimeType": "image/jpeg", "size": 350000 }
+```
+
+Reglas: `fileName` 1..200 con extensión coherente con el MIME; `mimeType` ∈ `image/jpeg`, `image/png`, `image/webp`; `size` entre 1 y 4 000 000 bytes inclusivos.
+
+```json
+{
+  "mediaAssetId": "507f1f77bcf86cd799439011",
+  "uploadUrl": "<PRESIGNED_PUT_URL>",
+  "expiresAt": "2026-12-08T18:05:00Z",
+  "headers": { "Content-Type": "image/jpeg" }
+}
+```
+
+**Paso 2 — Subir a S3.** Hacer `PUT` directo al `uploadUrl` con el **mismo** `Content-Type` devuelto en `headers` y los bytes exactos declarados. La URL caduca a los 5 minutos.
+
+**Paso 3 — Confirmar y moderar** (`POST /api/v1/media/{mediaAssetId}/complete` → `200`, sin body; o `POST /api/v1/media/confirm` → `200` con body `{ "mediaAssetId": "..." }`).
+
+```json
+{ "mediaAssetId": "507f1f77bcf86cd799439011", "status": "Approved" }
+```
+
+Estados posibles: `PendingUpload`, `PendingModeration`, `Approved`, `Rejected`, `ProcessingFailed`. La confirmación es idempotente: repetirla devuelve el estado vigente. `Rejected` (contenido no seguro) y `ProcessingFailed` (fallo de moderación/almacenamiento) son **fail-closed**: no se publica la imagen; se debe subir otra.
+
+**Paso 4 — Consultar el asset** (`GET /api/v1/media/{mediaAssetId}` → `200`)
+
+```json
+{
+  "mediaAssetId": "507f1f77bcf86cd799439011",
+  "status": "Approved",
+  "imageUrl": "<PRESIGNED_GET_URL>",
+  "imageUrlExpiresAt": "2026-12-08T18:05:00Z"
+}
+```
+
+`imageUrl`/`imageUrlExpiresAt` son `null` salvo en `Approved`; la URL GET caduca a los 5 minutos y **no debe cachearse**. Otro propietario recibe `404 ASSET_NOT_FOUND`.
+
+**Paso 5 — Enlazar al producto.** `POST /api/v1/products` y `PATCH /api/v1/products/{productId}` aceptan `mediaAssetId` propio y `Approved` (ver §4.4 y §4.5). La respuesta pública del producto solo expone `imageUrl` + `imageUrlExpiresAt` presignados; nunca `mediaAssetId`. Sin foto, ambos campos de imagen son `null`.
+
+Errores reales de Media:
+- `400 VALIDATION_ERROR` (metadatos o `mediaAssetId` inválido en `confirm`)
+- `401 UNAUTHORIZED`
+- `403 SELLER_ROLE_REQUIRED`
+- `404 ASSET_NOT_FOUND`
+- `409 MEDIA_OBJECT_NOT_UPLOADED`
+- `422 MEDIA_SIZE_MISMATCH`
+- `422 MEDIA_MIME_MISMATCH`
+- `422 MEDIA_CONTENT_INVALID`
+- `429 RATE_LIMITED`
+- `503 MEDIA_STORAGE_UNAVAILABLE`
+- `503 MEDIA_UNAVAILABLE`
+
+La moderación la ejecuta Amazon Rekognition con `MODERATION_MIN_CONFIDENCE` (por defecto `75`). La evidencia de una llamada real a AWS sigue pendiente (`docs/media-rekognition-controlled-validation.md`); hasta completarla no debe prometerse una aprobación real de fotografía.
 
 ## 5. Pedidos (API-023 a API-029)
 
@@ -594,7 +657,7 @@ Códigos en uso: `VALIDATION_ERROR`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INS
 1. `POST /api/v1/auth/register` → `202`; el móvil pide a Supabase `verifyOtp`/`resend` con el correo `@uttt.edu.mx` confirmado.
 2. `POST /api/v1/auth/login` → `200`; guardar `accessToken` (expira en 3600 s) y `user.roles`.
 3. `GET /api/v1/categories` → `200`; usar los `id` de categoría al publicar productos.
-4. Vendedor: `POST /api/v1/sellers/activation-requests` → `201` (autoactivación) y luego `POST /api/v1/products` → `201`.
+4. Vendedor: `POST /api/v1/sellers/activation-requests` → `201` (autoactivación). Opcionalmente sube foto: `POST /api/v1/media/upload-url` → `201`, `PUT` directo a S3, `POST /api/v1/media/{mediaAssetId}/complete` → `200` con `status: "Approved"`; luego `POST /api/v1/products` → `201` con `mediaAssetId` (o sin foto omitiéndolo).
 5. Comprador: `GET /api/v1/products?search=...` → `200`; `POST /api/v1/orders` → `201` con `Idempotency-Key`; `GET /api/v1/orders/mine` y `GET /api/v1/orders/{orderId}` → `200`.
 6. Vendedor: `PATCH /api/v1/orders/{orderId}/status` → `200` con `{status, version}` siguiendo `Pending → Accepted → InPreparation → Ready`.
 7. Comprador (pedido `Ready`): `POST /api/v1/orders/{orderId}/delivery-token` → `201`; el móvil dibuja el QR con `token` y se lo muestra al vendedor.
@@ -607,7 +670,7 @@ Códigos en uso: `VALIDATION_ERROR`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INS
 
 ## 9. Límites conocidos (no confundir con fallos)
 
-- **Sin imágenes**: no existe Media/S3 presigned; `avatarUrl` es `null`, los productos no tienen imágenes y `POST /products` con `imageUrl` con valor responde `422 IMAGE_NOT_AVAILABLE`.
+- **Imágenes de producto implementadas (Media + S3 + Rekognition)**: flujo `upload-url` → `PUT` directo a S3 → `complete`/`confirm` → `GET /media/{id}` → enlace con `mediaAssetId` en `POST`/`PATCH /products` (§4.7). `avatarUrl` del perfil sigue en `null` porque no integra Media de avatar. La llamada real a Amazon Rekognition aún no tiene evidencia en AWS controlado; `Rejected`/`ProcessingFailed` son fail-closed y nunca equivalen a publicación.
 - El logout cierra la sesión móvil vigente, no las demás sesiones del proveedor; el móvil siempre descarta sus tokens locales.
 - **Sin reseñas**: `ratingAverage` y `ratingCount` son `null` en productos y vendedores.
 - **Sin "mis productos" ni filtro `sellerId`**: el catálogo no permite filtrar por vendedor; está decidido para la siguiente iteración (el índice `sellerId_status` ya existe).
