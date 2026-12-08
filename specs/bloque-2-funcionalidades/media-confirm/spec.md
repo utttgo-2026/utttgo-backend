@@ -1,7 +1,8 @@
 # Media — Confirmar asset · spec
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: PARCIAL
 Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
+Implementación local: COMPLETADA; verificación IAM, S3 y Rekognition externa: PENDIENTE.
 
 ## Identificación y autoridad
 
@@ -38,7 +39,7 @@ LocalStack y un doble de Rekognition. Esa evidencia no acredita IAM, privacidad
 real de S3 ni una llamada externa de Rekognition. La ficha de API-018 sigue
 siendo la dueña del contrato inventariado de completado.
 
-## Escenarios
+## Escenarios Given/When/Then
 
 | ID | Dado | Cuando | Entonces | Estado |
 |---|---|---|---|---|
@@ -48,8 +49,10 @@ siendo la dueña del contrato inventariado de completado.
 
 ## Pendientes
 
-Revisión de IAM/CORS, prueba controlada AWS, política productiva de umbrales y
-procedimiento de recuperación requieren aprobación separada.
+La revisión de IAM/CORS, la prueba controlada AWS, la política productiva de
+umbrales y el procedimiento de recuperación requieren aprobación separada. La
+ruta, el contrato y la implementación local están completos; no se declara
+`VERIFIED_PRODUCTION` sin esas evidencias.
 
 ## Estado de aprobación
 

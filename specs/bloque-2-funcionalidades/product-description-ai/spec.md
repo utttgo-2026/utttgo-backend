@@ -1,9 +1,9 @@
 # Generación de descripciones de producto con IA (Bedrock) · spec
 
-> **APROBADA PARA IMPLEMENTACIÓN — 2026-12-08.** El propietario autorizó implementar esta ficha con la ruta `/api/v1/products/generate-description`, sustituyendo la ruta candidata anterior. Persisten pendientes de evidencia AWS real (IAM aplicado y primera invocación).
+> **IMPLEMENTACIÓN COMPLETADA EN CÓDIGO — 2026-12-08.** El propietario autorizó implementar esta ficha con la ruta `/api/v1/products/generate-description`, sustituyendo la ruta candidata anterior. La verificación de IAM, perfil de inferencia e invocación AWS real permanece separada y pendiente.
 
 Estado de aprobación de la ficha: APROBADA PARA IMPLEMENTACIÓN — 2026-12-08
-Estado operativo: IMPLEMENTED (local; evidencia AWS pendiente)
+Estado operativo: IMPLEMENTED_PENDING_VERIFICATION
 
 ## Identificación y autoridad
 
@@ -54,7 +54,6 @@ Ruta fijada por instrucción del propietario (2026-12-08). Se descartan `POST /a
 {
   "name": "Tacos de pastor (3 pza)",
   "ingredients": ["Piña", "Cilantro", "Cebolla"],
-  "categoryId": "6afb4bf7b74aeb07483052d1",
   "tone": "friendly"
 }
 ```
@@ -63,7 +62,7 @@ Ruta fijada por instrucción del propietario (2026-12-08). Se descartan `POST /a
 |---|---|---|
 | `name` | Sí | 1..120 caracteres tras `trim` |
 | `ingredients` | No | máximo 20; cada uno 1..60 tras `trim` |
-| `categoryId` | No | si se envía, `ObjectId` de 24 hex; no revela ni valida existencia en esta ruta |
+| `categoryId` | No | extensión compatible con OpenAPI; no es necesario para el contrato móvil mínimo |
 | `tone` | No | enum propuesto: `neutral` (default), `friendly`, `concise` |
 | Campos desconocidos o privilegiados (`sellerId`, `price`, `stock`, `roles`, `status`, `version`, etc.) | — | rechazo con `400 VALIDATION_ERROR` |
 
@@ -108,7 +107,7 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 
 | HTTP | `code` | Causa |
 |---|---|---|
-| `400` | `VALIDATION_ERROR` | Body inválido, campo desconocido, límites excedidos o `tone`/`categoryId` inválidos |
+| `400` | `VALIDATION_ERROR` | Body inválido, campo desconocido, límites excedidos o `tone`/`categoryId` inválidos. El cliente puede presentar este caso como `INVALID_REQUEST`, pero debe conservar el código recibido. |
 | `401` | `UNAUTHORIZED` | Falta el token, es inválido, expiró o está revocado |
 | `403` | `SELLER_ROLE_REQUIRED` | El perfil no tiene rol `Seller` o no tiene `sellerId` |
 | `403` | `SELLER_ACCOUNT_NOT_ACTIVE` | Cuenta distinta de `Active` |
@@ -159,9 +158,9 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 - Contrato: `GenerateProductDescriptionRequest`/`GenerateProductDescriptionResponse`, validador FluentValidation y `GenerateProductDescriptionService` en `src/UTTTGO.Api/Modules/Catalog`.
 - Puerto `IProductDescriptionGenerator` y adaptador `BedrockProductDescriptionGenerator` con AWS SDK (`AWSSDK.BedrockRuntime` 4.1.0.1). Modelo por defecto `us.anthropic.claude-haiku-4-5-20251001-v1:0`, configurable con `BEDROCK_MODEL_ID`; región `AWS_REGION` (por defecto `us-east-2`).
 - Rate limit `ai-description` (10/60 s), timeout 8 s, salida saneada y acotada a 500 caracteres, sin persistencia y fail-safe a edición manual.
-- IAM: `bedrock:InvokeModel` sobre el modelo configurado en `infra/terraform/main.tf`; **codificado, no aplicado** en esta tarea.
+- IAM: política `catalog-bedrock-description` con `bedrock:InvokeModel` sobre el perfil/modelo configurado en `infra/terraform/main.tf`; el cambio está codificado y su aplicación efectiva debe acreditarse con Terraform/AWS CLI.
 - Evidencia local: `dotnet build` Release con 0 errores; unitarias verdes; snapshot OpenAPI regenerado (solo se agrega la ruta y sus esquemas).
-- Pendiente para producción: aplicar Terraform, confirmar disponibilidad del modelo o perfil de inferencia en `us-east-2` y registrar una invocación real.
+- Pendiente de verificación externa: confirmar disponibilidad del perfil en `us-east-2`, comprobar la política IAM aplicada y registrar una invocación real sin exponer prompts, respuestas ni credenciales.
 
 ## Decisiones resueltas antes de implementar
 
@@ -184,6 +183,68 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 | 2026-12-08 | Documental | Auditoría: no existía SDK de Bedrock, ruta, DTO, servicio ni prueba en `src/`; el `.csproj` solo referenciaba `AWSSDK.Rekognition` y `AWSSDK.S3` | Diseño aprobado, modelo elegido ni funcionamiento real |
 | 2026-12-08 | Local | `dotnet build` Release 0 errores; unitarias verdes; snapshot OpenAPI regenerado; endpoint, validador, servicio y adaptador Bedrock en `src/UTTTGO.Api/Modules/Catalog` | No acredita invocación real a AWS, IAM aplicado ni aprobación de moderación/feature flag |
 
+## Estado de aprobación
+
+La ficha está aprobada para implementación local. La aprobación operativa de
+AWS y la verificación de producción son gates independientes.
+
+## Responsabilidad única
+
+Generar una propuesta editable de descripción para el vendedor autenticado; no
+persistir ni publicar productos.
+
+## Fuentes consultadas
+
+Constitución, `AGENTS.md`, código de Catalog, OpenAPI y la guía móvil.
+
+## Contrato aprobado
+
+Ruta, autorización, entrada mínima `name`/`ingredients`/`tone`, respuesta
+editable y errores descritos en esta ficha.
+
+## Comportamiento implementado candidato
+
+Validación, autorización local, rate limit Redis, invocación Bedrock, limpieza
+de salida y fallback manual.
+
+## Funcionalidad requerida faltante
+
+Evidencia externa de IAM efectivo, perfil disponible e invocación AWS real.
+
+## Seguridad y validaciones
+
+Lista blanca de campos, roles desde MongoDB, prompt fijo, salida sin HTML ni
+caracteres de control y logs sin prompts/respuestas completas.
+
+## Trazabilidad RF/RNF/AC/T-AUTH/TASK
+
+La funcionalidad se vincula a la sugerencia académica de IA, BR-006/BR-009 y
+DEV-AI-01..07 de esta ficha.
+
+## Matriz de brechas
+
+| Brecha | Estado | Evidencia requerida |
+|---|---|---|
+| IAM/política efectiva | Pendiente externo | Terraform/AWS CLI y política aplicada |
+| Perfil cross-region | Pendiente externo | Consulta autorizada en `us-east-2` |
+| Invocación real | Pendiente externo | Resultado sanitizado y fechado |
+
+## Evidencia con nivel y fecha
+
+2026-12-08, local/documental: implementación, OpenAPI, guía y pruebas con
+dobles; no acredita servicios AWS reales.
+
+## DRIFT y decisiones pendientes
+
+La API devuelve `VALIDATION_ERROR` para `400`; `INVALID_REQUEST` solo puede ser
+un alias visual del cliente hasta que exista una decisión de contrato que cambie
+el código backend.
+
 ## Criterios de preparación para desarrollo
 
-Cumplidos para implementación local por instrucción del propietario: ficha aprobada para esta tarea, ruta/DTO/modelo definidos, rate limit y timeout configurados, y pruebas unitarias con dobles de Bedrock (sin llamadas reales en CI). Queda pendiente para producción: aplicar el cambio de IAM por Terraform, confirmar el modelo/perfil en `us-east-2`, registrar una invocación real y resolver las decisiones pendientes.
+Implementación local, ficha, plan, task, OpenAPI y guía alineados; gates AWS
+externos pendientes.
+
+## Criterios de cierre
+
+Cumplidos para implementación local: ficha aprobada, ruta/DTO/modelo definidos, rate limit y timeout configurados, adaptador Bedrock registrado, salida saneada, fallback manual y pruebas unitarias con dobles (sin llamadas reales en CI). La implementación no se etiqueta como verificada en producción hasta contar con evidencia fechada de Terraform/AWS CLI, IAM efectivo, perfil disponible e invocación real.

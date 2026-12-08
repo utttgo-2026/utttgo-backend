@@ -1,6 +1,6 @@
 # spec.md — Infraestructura AWS Free Tier · Backend UTTT-GO
 
-> Versión documental **1.2** · 2026-12-04 · Estado: **aprobada** por el propietario de producto (DEC-018, constitución v2.4). `infra/terraform/` verificada con `terraform fmt -check -recursive`, `terraform init -backend=false` y `terraform validate`, y **aplicada por el propietario** (Elastic IP `3.129.142.54`, 2026-11-06). El despliegue TLS es fail-closed: la instancia no queda operativa si falla Certbot o la sonda HTTPS.
+> Versión documental **1.3** · 2026-12-08 · Estado: **aprobada** por el propietario de producto (DEC-018, constitución v2.4). `infra/terraform/` verificada con `terraform fmt -check -recursive`, `terraform init -backend=false` y `terraform validate`, y aplicada por el propietario para la infraestructura base. Bedrock añade la política `catalog-bedrock-description`; su efectividad en AWS debe verificarse por separado.
 > Autoridad: `docs/constitution.md` v2.4 (DEC-018) → `docs/referencias-profesor-backend.md` → este `spec.md` → `plan.md` → `task.md`.
 
 ## 1. Objetivo y alcance
@@ -14,7 +14,7 @@ Alcance de esta spec: recursos AWS declarativos y el control de despliegue TLS f
 | ID | Requisito | Verificación |
 |---|---|---|
 | INFRA-01 | Región `us-east-2` y cómputo en una única instancia `t3.micro` Ubuntu 24.04 LTS (AMI Canonical `099720109477`) | `variables.tf` (`aws_region`, `instance_type`), `data.aws_ami` |
-| INFRA-02 | Elastic IP fija y SG con ingress 22/80/443 y egress libre | `aws_eip.api`, `aws_security_group.api` |
+| INFRA-02 | Elastic IP fija y SG con ingress público solo 80/443; el puerto 22 permanece cerrado y la administración usa SSM; egress libre | `aws_eip.api`, `aws_security_group.api`, CD por SSM |
 | INFRA-03 | IMDSv2 obligatorio, volumen raíz gp3 ≤ 30 GB cifrado, sin secretos en la instancia | `metadata_options.http_tokens = "required"`, `root_block_device` |
 | INFRA-04 | IAM por Instance Profile con alcance mínimo: logs de CloudWatch y (opcional) SSM; sin access keys para el backend | `aws_iam_role.ec2`, `aws_iam_role_policy.cloudwatch_logs`, `aws_iam_role_policy_attachment.ssm` |
 | INFRA-05 | Bucket S3 **privado** (Block Public Access completo), SSE AES256, CORS para presigned PUT/GET/HEAD, retención con `force_destroy` controlable | `aws_s3_bucket.images` + `public_access_block` + `encryption_configuration` + `cors_configuration` |
@@ -37,7 +37,8 @@ Alcance de esta spec: recursos AWS declarativos y el control de despliegue TLS f
 |---|---|---|
 | `data.aws_ami.ubuntu_2404` | Data source | AMI Ubuntu 24.04 LTS oficial de Canonical |
 | `data.aws_vpc.default` | Data source | VPC por defecto de la cuenta |
-| `aws_security_group.api` | SG | Ingress 22/80/443, egress total |
+| `aws_security_group.api` | SG | Ingress 80/443, egress total; SSH 22 cerrado |
+| `aws_iam_role_policy.bedrock_product_description` | IAM | `bedrock:InvokeModel` para generación asistida de descripciones; política `catalog-bedrock-description` |
 | `aws_iam_role.ec2` / `aws_iam_role_policy.cloudwatch_logs` / `aws_iam_role_policy_attachment.ssm` / `aws_iam_instance_profile.ec2` | IAM | Acceso de la instancia a CloudWatch Logs y SSM opcional |
 | `aws_cloudwatch_log_group.app` | CloudWatch | Grupo `/utttgo/api/<env>` con retención configurable (7 días por defecto) |
 | `aws_instance.api` | EC2 | t3.micro Ubuntu 24.04, Docker + Compose vía `user_data` sin secretos |
@@ -92,7 +93,7 @@ Salidas: `instance_id`, `instance_public_ip`, `elastic_ip`, `images_bucket_name`
 | Riesgo | Mitigación / responsable |
 |---|---|
 | Costo por Elastic IP y EBS fuera de Free Tier | Budget con alerta y revisión mensual; NAT Gateway y ALB evitados por diseño |
-| SG con 22 abierto a `0.0.0.0/0` | Decisión explícita del propietario (petición literal); mitigación pendiente con bastion/IAM en EC2 antes de producción |
+| Acceso administrativo a la EC2 | Puerto 22 cerrado; SSM/Instance Profile y el rol de despliegue son el camino operativo. La validación OIDC productiva y la rotación del fallback IAM siguen pendientes. |
 | `allowed_origins = ["*"]` por defecto | Sustituir por orígenes explícitos antes de producción; la app móvil usa orígenes controlados |
 | Datos en estado local de Terraform | `.gitignore` lo excluye; backend remoto es refactor obligatorio antes de producción |
 | Boot de Docker no verificado | `plan`/`apply` y una prueba de inicio de instancia confirmarán `user_data`; no se afirma en esta spec que la instancia esté creada |
