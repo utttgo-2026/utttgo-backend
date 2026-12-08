@@ -11,7 +11,7 @@ namespace UTTTGO.Api.Modules.Catalog.Infrastructure;
 
 public sealed class BedrockOptions
 {
-    public string ModelId { get; set; } = "us.anthropic.claude-3-haiku-20240307-v1:0";
+    public string ModelId { get; set; } = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
     public int MaxOutputTokens { get; set; } = 300;
     public int TimeoutSeconds { get; set; } = 8;
 }
