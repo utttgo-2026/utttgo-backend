@@ -112,6 +112,47 @@ public sealed class CatalogValidatorTests
     }
 
     [Fact]
+    public void DescriptionRequestIsBoundedAndRejectsUnknownFields()
+    {
+        var validator = new GenerateProductDescriptionRequestValidator();
+        validator.Validate(new GenerateProductDescriptionRequest
+        {
+            Name = "Tacos de pastor",
+            Ingredients = ["Piña"],
+            CategoryId = CatalogFixtures.CategoryId
+        }).IsValid.Should().BeTrue();
+        validator.Validate(new GenerateProductDescriptionRequest
+        {
+            Name = "Tacos de pastor",
+            Tone = "FRIENDLY"
+        }).IsValid.Should().BeTrue();
+        validator.Validate(new GenerateProductDescriptionRequest
+        {
+            Name = "Tacos de pastor",
+            Tone = "poetic"
+        }).IsValid.Should().BeFalse();
+        validator.Validate(new GenerateProductDescriptionRequest
+        {
+            Name = new string('a', 121)
+        }).IsValid.Should().BeFalse();
+        validator.Validate(new GenerateProductDescriptionRequest
+        {
+            Name = "Tacos",
+            CategoryId = "not-an-id"
+        }).IsValid.Should().BeFalse();
+        validator.Validate(new GenerateProductDescriptionRequest
+        {
+            Name = "Tacos",
+            Ingredients = [new string('a', 61)]
+        }).IsValid.Should().BeFalse();
+        validator.Validate(new GenerateProductDescriptionRequest
+        {
+            Name = "Tacos",
+            UnknownFields = new() { ["sellerId"] = default }
+        }).IsValid.Should().BeFalse();
+    }
+
+    [Fact]
     public void UpdateRequestIsStrictAboutOmittedAndNullFields()
     {
         using var omitted = System.Text.Json.JsonDocument.Parse("{\"price\":10}");

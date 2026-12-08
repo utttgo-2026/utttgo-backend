@@ -31,6 +31,7 @@ public sealed class RateLimitingOptions
     public RateLimitPolicy SellerMe { get; set; } = new();
     public RateLimitPolicy CatalogPublic { get; set; } = new();
     public RateLimitPolicy CatalogWrite { get; set; } = new();
+    public RateLimitPolicy AiDescription { get; set; } = new();
     public RateLimitPolicy OrderCreate { get; set; } = new();
     public RateLimitPolicy OrderRead { get; set; } = new();
     public RateLimitPolicy OrderWrite { get; set; } = new();
@@ -90,6 +91,7 @@ public sealed class RedisRateLimiter(IServiceProvider services, IOptionsMonitor<
                 "seller-me" => policies.SellerMe,
                 "catalog-public" => policies.CatalogPublic,
                 "catalog-write" => policies.CatalogWrite,
+                "ai-description" => policies.AiDescription,
                 "order-create" => policies.OrderCreate,
                 "order-read" => policies.OrderRead,
                 "order-write" => policies.OrderWrite,

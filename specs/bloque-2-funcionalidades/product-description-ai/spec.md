@@ -1,9 +1,9 @@
 # Generación de descripciones de producto con IA (Bedrock) · spec
 
-> **PROPUESTA — PENDIENTE DE APROBACIÓN.** Este documento no implementa código ni crea `plan.md`/`task.md`. La ruta, el DTO y los límites son candidatos sujetos a aprobación por el flujo SDD del repositorio.
+> **APROBADA PARA IMPLEMENTACIÓN — 2026-12-08.** El propietario autorizó implementar esta ficha con la ruta `/api/v1/products/generate-description`, sustituyendo la ruta candidata anterior. Persisten pendientes de evidencia AWS real (IAM aplicado y primera invocación).
 
-Estado de aprobación de la ficha: PROPUESTA — PENDIENTE DE APROBACIÓN
-Estado operativo: NOT_IMPLEMENTED
+Estado de aprobación de la ficha: APROBADA PARA IMPLEMENTACIÓN — 2026-12-08
+Estado operativo: IMPLEMENTED (local; evidencia AWS pendiente)
 
 ## Identificación y autoridad
 
@@ -36,15 +36,15 @@ Permitir que un **Seller activo** solicite una **descripción de producto propue
 - No se persiste el prompt ni la respuesta completa; solo metadatos técnicos de observabilidad.
 - No incluye moderación automática de texto: hoy no existe en el código y requeriría su propia ficha.
 
-## Propuesta de endpoint (candidato, no aprobado)
+## Endpoint (aprobado para implementación)
 
 ```
-POST /api/v1/products/description-suggestions
+POST /api/v1/products/generate-description
 Authorization: Bearer <accessToken>
 Content-Type: application/json
 ```
 
-Candidato elegido por coherencia con el prefijo `/api/v1` y kebab-case. Alternativas a decidir antes de aprobar: `POST /api/v1/sellers/me/products/description-suggestions` o una ruta de IA dedicada. **No implementar ninguna hasta que el contrato quede aprobado.**
+Ruta fijada por instrucción del propietario (2026-12-08). Se descartan `POST /api/v1/products/description-suggestions` y `POST /api/v1/sellers/me/products/description-suggestions` para esta entrega.
 
 ## Contrato de entrada/salida (candidato)
 
@@ -136,7 +136,7 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 
 | ID | Dado | Cuando | Entonces |
 |---|---|---|---|
-| AID-01 | Seller activo y body válido | `POST /description-suggestions` | `200` con `suggestedDescription` de 1..500; nada se persiste |
+| AID-01 | Seller activo y body válido | `POST /generate-description` | `200` con `suggestedDescription` de 1..500; nada se persiste |
 | AID-02 | Usuario sin perfil/rol `Seller` | Invoca la ruta | `403 SELLER_ROLE_REQUIRED`; sin llamada a Bedrock |
 | AID-03 | Body con campo desconocido o límites excedidos | Invoca la ruta | `400 VALIDATION_ERROR`; sin llamada a Bedrock |
 | AID-04 | Seller supera la política `ai-description` | Invoca la ruta | `429 RATE_LIMITED` con `Retry-After` |
@@ -148,28 +148,42 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 
 | Elemento | Fuente | Estado |
 |---|---|---|
-| Ficha nueva de IA | Esta propuesta + [Constitución](../../../docs/constitution.md) | **NO_IMPLEMENTADO**; sin `plan.md`/`task.md` |
+| Ficha nueva de IA | Esta propuesta + [Constitución](../../../docs/constitution.md) | **IMPLEMENTADO (local)**; pendiente evidencia AWS |
 | Identidad y rol del vendedor | BR-006/BR-009, perfil local | Regla existente reutilizable |
 | Descripción de producto | [API-013](../api-013-create-product/spec.md) / API-014 | Validación real 1..500; la IA solo propone |
 | Imágenes/moderación | [Media fase 05](../../phase-05-media-product-images/spec.md) | Fuera de alcance; no se mezcla con esta ficha |
 | PDF académico «ML/IA generativa» | `docs/academic-requirements-phase-02.md` | Referencia no vinculante; no aprueba contrato |
 
-## Decisiones pendientes antes de aprobar
+## Implementación (2026-12-08)
 
-1. Ruta final y nombre de la ficha (no asignar API-043 sin aprobación).
-2. Campos exactos del DTO y tono por defecto.
-3. Proveedor/modelo de Bedrock, `modelId`, región y timeout.
-4. Valores de rate limit y política de costo.
-5. Límite de salida definitivo y si se exige moderación del texto generado.
-6. Feature flag de despliegue y política de rollback.
-7. Evidencia de seguridad/costo y autorización identificable del equipo.
+- Contrato: `GenerateProductDescriptionRequest`/`GenerateProductDescriptionResponse`, validador FluentValidation y `GenerateProductDescriptionService` en `src/UTTTGO.Api/Modules/Catalog`.
+- Puerto `IProductDescriptionGenerator` y adaptador `BedrockProductDescriptionGenerator` con AWS SDK (`AWSSDK.BedrockRuntime` 4.1.0.1). Modelo por defecto `anthropic.claude-3-haiku-20240307-v1:0`, configurable con `BEDROCK_MODEL_ID`; región `AWS_REGION` (por defecto `us-east-2`).
+- Rate limit `ai-description` (10/60 s), timeout 8 s, salida saneada y acotada a 500 caracteres, sin persistencia y fail-safe a edición manual.
+- IAM: `bedrock:InvokeModel` sobre el modelo configurado en `infra/terraform/main.tf`; **codificado, no aplicado** en esta tarea.
+- Evidencia local: `dotnet build` Release con 0 errores; unitarias verdes; snapshot OpenAPI regenerado (solo se agrega la ruta y sus esquemas).
+- Pendiente para producción: aplicar Terraform, confirmar disponibilidad del modelo o perfil de inferencia en `us-east-2` y registrar una invocación real.
+
+## Decisiones resueltas antes de implementar
+
+1. Ruta final: `POST /api/v1/products/generate-description` (instrucción del propietario, 2026-12-08). No se asigna API-043.
+2. DTO y tono: `name`, `ingredients`, `categoryId`, `tone` (`neutral` por defecto); campos desconocidos rechazados.
+3. Modelo: Claude 3 Haiku `anthropic.claude-3-haiku-20240307-v1:0`, configurable por entorno; timeout 8 s; región `us-east-2`.
+
+## Decisiones pendientes
+
+1. Valores definitivos de rate limit y política de costo.
+2. Límite de salida definitivo y si se exige moderación del texto generado.
+3. Feature flag de despliegue y política de rollback.
+4. Evidencia de seguridad/costo y autorización identificable del equipo.
+5. Confirmar si `us-east-2` requiere un perfil de inferencia en lugar del `modelId` directo.
 
 ## Evidencia
 
 | Fecha | Nivel | Artefacto | Qué NO acredita |
 |---|---|---|---|
-| 2026-12-08 | Documental | Auditoría: no existe SDK de Bedrock, ruta, DTO, servicio ni prueba en `src/`; el `.csproj` solo referencia `AWSSDK.Rekognition` y `AWSSDK.S3` | Diseño aprobado, modelo elegido ni funcionamiento real |
+| 2026-12-08 | Documental | Auditoría: no existía SDK de Bedrock, ruta, DTO, servicio ni prueba en `src/`; el `.csproj` solo referenciaba `AWSSDK.Rekognition` y `AWSSDK.S3` | Diseño aprobado, modelo elegido ni funcionamiento real |
+| 2026-12-08 | Local | `dotnet build` Release 0 errores; unitarias verdes; snapshot OpenAPI regenerado; endpoint, validador, servicio y adaptador Bedrock en `src/UTTTGO.Api/Modules/Catalog` | No acredita invocación real a AWS, IAM aplicado ni aprobación de moderación/feature flag |
 
 ## Criterios de preparación para desarrollo
 
-Estado `NOT_IMPLEMENTED`. No es `READY_FOR_IMPLEMENTATION` hasta que: (a) esta ficha sea aprobada por la autoridad identificable; (b) existan `plan.md` y `task.md` derivados; (c) se aprueben ruta/DTO, modelo, IAM, rate limit, timeout y decisión de moderación; (d) se definan pruebas unitarias, de integración y de seguridad con dobles de Bedrock (sin llamadas reales en CI). Hasta entonces, no se escribe código C# ni se publica endpoint.
+Cumplidos para implementación local por instrucción del propietario: ficha aprobada para esta tarea, ruta/DTO/modelo definidos, rate limit y timeout configurados, y pruebas unitarias con dobles de Bedrock (sin llamadas reales en CI). Queda pendiente para producción: aplicar el cambio de IAM por Terraform, confirmar el modelo/perfil en `us-east-2`, registrar una invocación real y resolver las decisiones pendientes.
