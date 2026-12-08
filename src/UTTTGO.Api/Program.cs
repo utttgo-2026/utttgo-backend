@@ -32,6 +32,7 @@ using UTTTGO.Api.Shared.Infrastructure;
 using UTTTGO.Api.Modules.Media.Application;
 using UTTTGO.Api.Modules.Media.Contracts;
 using Amazon;
+using Amazon.BedrockRuntime;
 using Amazon.Rekognition;
 using UTTTGO.Api.Modules.Media.Infrastructure;
 using UTTTGO.Api.Modules.Media.Validators;
@@ -268,6 +269,24 @@ builder.Services.AddScoped<IValidator<UpdateCategoryRequest>, UpdateCategoryRequ
 builder.Services.AddScoped<ICreateProductService, CreateProductService>();
 builder.Services.AddScoped<IUpdateProductService, UpdateProductService>();
 builder.Services.AddScoped<IUpdateProductAvailabilityService, UpdateProductAvailabilityService>();
+builder.Services.Configure<BedrockOptions>(options =>
+{
+    options.ModelId = builder.Configuration["BEDROCK_MODEL_ID"] ??
+        builder.Configuration["Bedrock:ModelId"] ?? options.ModelId;
+    if (int.TryParse(builder.Configuration["BEDROCK_MAX_OUTPUT_TOKENS"] ??
+            builder.Configuration["Bedrock:MaxOutputTokens"], out var maxOutputTokens))
+        options.MaxOutputTokens = maxOutputTokens;
+    if (int.TryParse(builder.Configuration["BEDROCK_TIMEOUT_SECONDS"] ??
+            builder.Configuration["Bedrock:TimeoutSeconds"], out var timeoutSeconds))
+        options.TimeoutSeconds = timeoutSeconds;
+});
+builder.Services.AddSingleton<IAmazonBedrockRuntime>(_ =>
+    new AmazonBedrockRuntimeClient(RegionEndpoint.GetBySystemName(
+        builder.Configuration["AWS_REGION"] ?? "us-east-2")));
+builder.Services.AddScoped<IProductDescriptionRateLimitGate, RedisProductDescriptionRateLimitGate>();
+builder.Services.AddSingleton<IProductDescriptionGenerator, BedrockProductDescriptionGenerator>();
+builder.Services.AddScoped<IGenerateProductDescriptionService, GenerateProductDescriptionService>();
+builder.Services.AddScoped<IValidator<GenerateProductDescriptionRequest>, GenerateProductDescriptionRequestValidator>();
 builder.Services.AddHostedService<CatalogMongoIndexes>();
 builder.Services.AddSingleton<ICatalogSeeder, MongoCatalogSeeder>();
 builder.Services.AddHostedService<CatalogSeedHostedService>();

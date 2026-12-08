@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.BedrockRuntime" Version="4.1.0.1" />
     <PackageReference Include="AWSSDK.Rekognition" Version="4.1.0.1" />
     <PackageReference Include="AWSSDK.S3" Version="4.1.0.1" />
     <PackageReference Include="FirebaseAdmin" Version="3.4.0" />

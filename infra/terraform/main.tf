@@ -204,6 +204,24 @@ resource "aws_iam_role_policy" "rekognition_moderation" {
   })
 }
 
+# Product-description suggestions invoke only the configured Claude 3 Haiku model
+# from us-east-2. Credentials come from this instance profile, never from code.
+resource "aws_iam_role_policy" "bedrock_product_description" {
+  name = "catalog-bedrock-description"
+  role = aws_iam_role.ec2.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["bedrock:InvokeModel"]
+        Resource = "arn:aws:bedrock:${var.aws_region}::foundation-model/anthropic.claude-3-haiku-20240307-v1:0"
+      }
+    ]
+  })
+}
+
 # -----------------------------------------------------------------------------
 # GitHub Actions OIDC deployment role.
 # The legacy IAM user below remains managed until OIDC is validated in

@@ -12,9 +12,11 @@ namespace UTTTGO.Api.Modules.Catalog.Controllers;
 [Route("api/v1/products")]
 public sealed class ProductsController(IListProductsService list, IGetProductService get,
     ICreateProductService create, IUpdateProductService update,
-    IUpdateProductAvailabilityService availability, IValidator<ProductListQuery> queryValidator,
-    IValidator<CreateProductRequest> createValidator, IValidator<UpdateProductRequest> updateValidator,
-    IValidator<UpdateProductAvailabilityRequest> availabilityValidator) : ControllerBase
+    IUpdateProductAvailabilityService availability, IGenerateProductDescriptionService generateDescription,
+    IValidator<ProductListQuery> queryValidator, IValidator<CreateProductRequest> createValidator,
+    IValidator<UpdateProductRequest> updateValidator,
+    IValidator<UpdateProductAvailabilityRequest> availabilityValidator,
+    IValidator<GenerateProductDescriptionRequest> descriptionValidator) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(typeof(ProductListResponse), StatusCodes.Status200OK)]
@@ -109,6 +111,41 @@ public sealed class ProductsController(IListProductsService list, IGetProductSer
                 ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
             _ => StatusCode(503,
                 ApiError.Create(HttpContext, 503, "CATALOG_UNAVAILABLE", "Servicio temporalmente no disponible."))
+        };
+    }
+
+    [HttpPost("generate-description")]
+    [ProducesResponseType(typeof(GenerateProductDescriptionResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> GenerateDescription([FromBody] GenerateProductDescriptionRequest request,
+        CancellationToken cancellationToken)
+    {
+        var token = BearerTokenReader.Read(Request);
+        if (token is null)
+            return Unauthorized(ApiError.Create(HttpContext, 401, "UNAUTHORIZED", "Sesión no autorizada."));
+
+        if (Request.ContentLength is > 2048 ||
+            !(await descriptionValidator.ValidateAsync(request, cancellationToken)).IsValid)
+            return BadRequest(ApiError.Create(HttpContext, 400, "VALIDATION_ERROR", "Solicitud inválida."));
+
+        var result = await generateDescription.GenerateAsync(token, request, cancellationToken);
+        return result.Outcome switch
+        {
+            GenerateProductDescriptionOutcome.Generated => Ok(result.Response),
+            GenerateProductDescriptionOutcome.Unauthorized => Unauthorized(ApiError.Create(HttpContext, 401,
+                "UNAUTHORIZED", "Sesión no autorizada.")),
+            GenerateProductDescriptionOutcome.AccountNotActive => StatusCode(403, ApiError.Create(HttpContext, 403,
+                "SELLER_ACCOUNT_NOT_ACTIVE", "Cuenta no activa.")),
+            GenerateProductDescriptionOutcome.NotSeller => StatusCode(403, ApiError.Create(HttpContext, 403,
+                "SELLER_ROLE_REQUIRED", "Se requiere rol de vendedor.")),
+            GenerateProductDescriptionOutcome.RateLimited => StatusCode(429,
+                ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
+            _ => StatusCode(503, ApiError.Create(HttpContext, 503, "AI_DESCRIPTION_UNAVAILABLE",
+                "El servicio de sugerencias no está disponible; escribe la descripción manualmente."))
         };
     }
 
