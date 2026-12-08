@@ -1,6 +1,6 @@
 # Guía de integración móvil · UTTT-GO Backend
 
-> Versión 1.8 · 2026-12-08 · Incluye el flujo real de imágenes de producto (Media + S3 + Rekognition). La eliminación real de cuenta permanece deshabilitada hasta cerrar staging.
+> Versión 1.9 · 2026-12-08 · Incluye generación asistida de descripciones con Bedrock y el flujo de imágenes de producto (Media + S3 + Rekognition). La guía distingue implementación local de verificación productiva.
 > Fuente canónica: `docs/constitution.md` y `docs/traceability.md`; el documento OpenAPI vivo es `GET /openapi/v1.json` y la consola de lectura es `GET /openapi`.
 
 ## 1. Entorno y transporte
@@ -307,7 +307,45 @@ Errores reales de Media:
 - `503 MEDIA_STORAGE_UNAVAILABLE`
 - `503 MEDIA_UNAVAILABLE`
 
-La moderación la ejecuta Amazon Rekognition con `MODERATION_MIN_CONFIDENCE` (por defecto `75`). La evidencia de una llamada real a AWS sigue pendiente (`docs/media-rekognition-controlled-validation.md`); hasta completarla no debe prometerse una aprobación real de fotografía.
+La moderación la ejecuta Amazon Rekognition con `MODERATION_MIN_CONFIDENCE` (por defecto `75`). El código, el contrato OpenAPI y las pruebas locales están implementados; una llamada controlada al proveedor real y la validación de IAM/S3 siguen siendo evidencia externa pendiente. La app no debe prometer `Approved` antes de recibir esa respuesta del backend.
+
+### 4.8 Generación asistida de descripción: Amazon Bedrock
+
+La ruta genera una propuesta editable para un vendedor activo. No crea ni modifica el producto y no guarda el texto automáticamente. La app debe mostrar `suggestedDescription` en un campo editable y guardar el valor final con `POST /api/v1/products` o `PATCH /api/v1/products/{productId}`.
+
+**Request exacto recomendado para Expo/React Native** (`POST /api/v1/products/generate-description`):
+
+```json
+{
+  "name": "Tacos de pastor",
+  "ingredients": ["Piña", "Cilantro", "Cebolla"],
+  "tone": "friendly"
+}
+```
+
+`name` es obligatorio y admite 1..120 caracteres; `ingredients` es opcional, con máximo 20 elementos de 1..60 caracteres; `tone` es opcional y admite `neutral`, `friendly` o `concise` (`neutral` por defecto). Los campos desconocidos se rechazan. El backend también conserva `categoryId` como campo opcional compatible con OpenAPI, pero la app puede omitirlo.
+
+Respuesta `200`:
+
+```json
+{
+  "suggestedDescription": "Tacos de pastor con piña, cilantro y cebolla, preparados al momento.",
+  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "generatedAt": "2026-12-08T18:00:00Z"
+}
+```
+
+La generación usa el perfil de inferencia cross-region `us.anthropic.claude-haiku-4-5-20251001-v1:0`, con región configurada `us-east-2`, límite de 8 segundos y rate limit Redis de 10 solicitudes por vendedor cada 60 segundos.
+
+| HTTP | Código actual | Manejo en la app |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | Corregir campos, tipos y longitudes; no reintentar automáticamente. Si el cliente usa `INVALID_REQUEST` como alias visual, debe conservar el `code` recibido para diagnóstico. |
+| `401` | `UNAUTHORIZED` | Renovar la sesión mediante Supabase o pedir inicio de sesión; no enviar el request sin Bearer válido. |
+| `403` | `SELLER_ROLE_REQUIRED` o `SELLER_ACCOUNT_NOT_ACTIVE` | Mostrar que la función requiere cuenta activa con rol Vendedor; no permitir publicar desde esta respuesta. |
+| `429` | `RATE_LIMITED` | Respetar `Retry-After` si existe y mostrar una espera; no ejecutar reintentos en bucle. |
+| `503` | `AI_DESCRIPTION_UNAVAILABLE` | Activar inmediatamente el editor manual y permitir guardar la descripción escrita por el vendedor. |
+
+Todos los errores usan `{ "correlationId", "status", "code", "message" }`. La respuesta de Bedrock es asistiva: el texto nunca sustituye las validaciones de Catalog ni se publica sin una acción explícita del vendedor.
 
 ## 5. Pedidos (API-023 a API-029)
 
@@ -657,7 +695,7 @@ Códigos en uso: `VALIDATION_ERROR`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INS
 1. `POST /api/v1/auth/register` → `202`; el móvil pide a Supabase `verifyOtp`/`resend` con el correo `@uttt.edu.mx` confirmado.
 2. `POST /api/v1/auth/login` → `200`; guardar `accessToken` (expira en 3600 s) y `user.roles`.
 3. `GET /api/v1/categories` → `200`; usar los `id` de categoría al publicar productos.
-4. Vendedor: `POST /api/v1/sellers/activation-requests` → `201` (autoactivación). Opcionalmente sube foto: `POST /api/v1/media/upload-url` → `201`, `PUT` directo a S3, `POST /api/v1/media/{mediaAssetId}/complete` → `200` con `status: "Approved"`; luego `POST /api/v1/products` → `201` con `mediaAssetId` (o sin foto omitiéndolo).
+4. Vendedor: `POST /api/v1/sellers/activation-requests` → `201` (autoactivación). Opcionalmente solicita Bedrock para una descripción editable. Para una foto: `POST /api/v1/media/upload-url` → `201`, `PUT` directo a S3, `POST /api/v1/media/{mediaAssetId}/complete` o `POST /api/v1/media/confirm` → `200` con el estado de moderación; solo con `status: "Approved"` continúa a `POST /api/v1/products` → `201` con `mediaAssetId`.
 5. Comprador: `GET /api/v1/products?search=...` → `200`; `POST /api/v1/orders` → `201` con `Idempotency-Key`; `GET /api/v1/orders/mine` y `GET /api/v1/orders/{orderId}` → `200`.
 6. Vendedor: `PATCH /api/v1/orders/{orderId}/status` → `200` con `{status, version}` siguiendo `Pending → Accepted → InPreparation → Ready`.
 7. Comprador (pedido `Ready`): `POST /api/v1/orders/{orderId}/delivery-token` → `201`; el móvil dibuja el QR con `token` y se lo muestra al vendedor.
@@ -670,7 +708,8 @@ Códigos en uso: `VALIDATION_ERROR`, `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INS
 
 ## 9. Límites conocidos (no confundir con fallos)
 
-- **Imágenes de producto implementadas (Media + S3 + Rekognition)**: flujo `upload-url` → `PUT` directo a S3 → `complete`/`confirm` → `GET /media/{id}` → enlace con `mediaAssetId` en `POST`/`PATCH /products` (§4.7). `avatarUrl` del perfil sigue en `null` porque no integra Media de avatar. La llamada real a Amazon Rekognition aún no tiene evidencia en AWS controlado; `Rejected`/`ProcessingFailed` son fail-closed y nunca equivalen a publicación.
+- **Imágenes de producto implementadas (Media + S3 + Rekognition)**: flujo `upload-url` → `PUT` directo a S3 → `complete`/`confirm` → `GET /media/{id}` → enlace con `mediaAssetId` en `POST`/`PATCH /products` (§4.7). `Approved` y `Rejected` son estados terminales de UI; `PendingUpload`, `PendingModeration` y `ProcessingFailed` requieren mostrar procesamiento o reintento. `avatarUrl` del perfil sigue en `null` porque no integra Media de avatar. La llamada real a Amazon Rekognition y la validación de IAM/S3 aún no tienen evidencia controlada en AWS.
+- **Generación de descripción implementada localmente**: `POST /products/generate-description` devuelve una propuesta no persistida mediante Bedrock y permite fallback manual ante `503`. La invocación real en AWS y el despliegue de la política IAM permanecen pendientes de evidencia controlada.
 - El logout cierra la sesión móvil vigente, no las demás sesiones del proveedor; el móvil siempre descarta sus tokens locales.
 - **Sin reseñas**: `ratingAverage` y `ratingCount` son `null` en productos y vendedores.
 - **Sin "mis productos" ni filtro `sellerId`**: el catálogo no permite filtrar por vendedor; está decidido para la siguiente iteración (el índice `sellerId_status` ya existe).

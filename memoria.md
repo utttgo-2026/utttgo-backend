@@ -62,6 +62,8 @@ credenciales.
 
 ## Pendientes
 
+- Actualización documental 2026-12-08: se añadió la guía móvil de Bedrock y se conciliaron las fichas de `product-description-ai` y `media-confirm`. Bedrock/Media se registran como `COMPLETADO_LOCAL`; no se elevan a verificación productiva 100% porque IAM efectivo, invocación real Bedrock/Rekognition y privacidad S3 requieren evidencia controlada. Se dejó constancia del uso de OpenCode, Terraform y AWS CLI para el proceso y la política `catalog-bedrock-description`.
+
 - Revisión puntual previa a PR 2026-12-04: SDD 67 → 63 errores, solo
   cuatro criterios locales verificables de API-018; los estados históricos
   quedan intactos. API-040 mantiene garantía aprobada sin mutación parcial,

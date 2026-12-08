@@ -1,6 +1,6 @@
 # Estado real del backend UTTT-GO
 
-> Corte: 2026-11-25. El backend está **desplegado y operativo en Amazon AWS** (EC2 `3.129.142.54`, 2 réplicas Docker Compose detrás de Nginx, Redis contenedor, MongoDB Atlas y Supabase Auth configurados por variables de entorno en la instancia). La evidencia productiva de hoy registra CD #241 (PR #58), `GET /health` `200` con MongoDB y Redis saludables, y el OpenAPI de producción con las rutas de `device-tokens` y Reviews. Este documento separa lo **verificado externamente** (sondas HTTP contra la instancia y despliegues) de lo **verificado con dobles** (suites locales) y de lo **verificado contra dependencias reales** (la suite E2E con MongoDB 7 y Redis 7 en Testcontainers). La exposición OpenAPI no prueba por sí sola un flujo funcional completo ni permite marcarlo como 100% funcional.
+> Corte: 2026-12-08. El backend está **desplegado y operativo en Amazon AWS** según la evidencia de salud documentada, pero este documento separa implementación local, exposición OpenAPI y verificación funcional productiva. Bedrock y Media están implementados y documentados; la invocación externa de Bedrock/Rekognition y la aplicación efectiva de IAM no se presentan como 100% verificadas sin una sonda controlada fechada.
 
 ## Cierre operativo de entrega (2026-11-26)
 
@@ -11,6 +11,7 @@ Estado de producción: **Activo**. La evidencia operativa vigente registra `GET 
 | Auth y Perfil/Vendedor | API-001..010, login/sesión, perfiles propios y vendedor |
 | Productos/Catálogo | API-011..015 y API-019, búsqueda, filtros, publicación y disponibilidad |
 | Media S3/Rekognition | Presigned S3, moderación previa y estados fail-closed |
+| Generación AI | `POST /api/v1/products/generate-description`, Bedrock, perfil Claude Haiku 4.5 cross-region, rate limit y fallback manual |
 | Pedidos | API-023..029, compra directa, stock, estados y entrega |
 | Reseñas | API-030/031, creación y listado de reseñas |
 | Suspensión | API-040, suspensión/reactivación administrativa |
@@ -18,6 +19,8 @@ Estado de producción: **Activo**. La evidencia operativa vigente registra `GET 
 | Chat de pedidos | API-037/038, historial paginado, envío idempotente y purga TTL; SignalR/FCM pendientes fuera de alcance |
 
 El smoke productivo sanitizado está en `scripts/smoke-prod.ps1`. Requiere `SMOKE_BASE_URL`, `SMOKE_EMAIL` y `SMOKE_PASSWORD` por variables de entorno; solo imprime nombre de sonda, código HTTP y milisegundos. No crea pedidos ni modifica device tokens.
+
+La documentación de integración móvil está en `docs/guia-integracion-movil.md` §4.8. El trabajo documental y técnico de esta actualización utilizó OpenCode como agente de IA, Terraform para declarar la política IAM `catalog-bedrock-description` y AWS CLI para las comprobaciones operativas de permisos/perfiles; no se registran credenciales ni prompts/respuestas de IA.
 
 La auditoría de `JWT_SECRET` no encontró referencias en `infra/ssm/` ni en `scripts/`. Se eliminaron los placeholders `SUPABASE_JWT_SECRET` de los entornos dummy DAST/fuzz de CI; las variables de runtime documentadas no contienen valores.
 
@@ -203,7 +206,8 @@ Evidencia de la Fase 2 de pedidos (2026-11-16, rama `feature/orders-phase2-statu
 ## 6. Faltantes o configuraciones a revisar
 
 - **TLS y dominio:** el flujo usa el hostname `3.129.142.54.nip.io` o `TLS_DOMAIN` configurado, Let's Encrypt por `webroot`, redirección HTTP `301` y HSTS. CD-1 es fail-closed: si Certbot, `nginx -t` o `GET https://<dominio>/health` no responden `200`, detiene el stack y el job falla. La evidencia productiva debe actualizarse después del siguiente despliegue.
-- **Media e imágenes (fase 05):** existen `AWSSDK.S3` y Rekognition, presigned PUT/GET, estados CAS y pruebas locales con Mongo/Redis/LocalStack. La aceptación de IAM, privacidad S3 y proveedor real sigue pendiente; la evidencia local no basta para afirmar producción.
+- **Media e imágenes (fase 05):** implementación y contrato completados localmente para `upload-url`, `complete` y `confirm`, con presigned PUT/GET, estados CAS y pruebas Mongo/Redis/LocalStack. La aceptación de IAM, privacidad S3 y proveedor Rekognition real sigue pendiente; la evidencia local no basta para afirmar producción 100%.
+- **Bedrock:** implementación y contrato completados localmente para `POST /api/v1/products/generate-description`, con perfil `us.anthropic.claude-haiku-4-5-20251001-v1:0`, política Terraform `catalog-bedrock-description`, rate limit Redis y fallback manual. Falta evidencia de política IAM efectiva, disponibilidad del perfil en `us-east-2` e invocación controlada real.
 - **Catálogo (Sprint 2 de la fase 03):** `products` y `categories` **ya existen** (API‑011..015/019: búsqueda, filtros, publicación y disponibilidad del vendedor); sus fichas atómicas siguen PENDIENTE de conciliación y no hay filtro público `sellerId` ni “mis productos” (decisión registrada para la iteración siguiente).
 - **Pedidos (Fases 1 y 2 de la fase 04):** API‑023/024/025 y API‑026/027/028/029 implementadas con `orders` y `orderAuditLogs`; el PR #25 está fusionado (`cac164f`) pero **falta el despliegue por CD‑1** (el CI‑1 del merge commit falló por el flake del contenedor de MongoDB en la E2E y el CD‑1 quedó *skipped*; el arreglo está en el **PR #26 con CI‑1 en verde**, pendiente de fusión). La notificación push (fase 08) y el hecho de Reviews (fase 06) siguen diferidos por D‑ORD‑15. El listado de pedidos del vendedor existe en `GET /api/v1/sellers/me/orders` (D‑ORD‑05, implementado y probado con `GetSellerOrdersTests` y `SellerOrdersSecurityTests`).
 - **Sesiones:** API‑003 logout está fusionada; refresh, recuperación y verificación de correo pertenecen a Supabase Auth por DEC-024. La evidencia productiva y la coordinación móvil siguen pendientes.

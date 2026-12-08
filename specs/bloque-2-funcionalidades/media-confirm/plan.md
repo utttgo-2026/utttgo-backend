@@ -1,6 +1,6 @@
 # Media — Confirmar asset · plan
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: PARCIAL
 
 La aprobación funcional comunicada no equivale a aprobación integral de esta ficha;
 seguridad, infraestructura y despliegue siguen pendientes según [spec](spec.md).

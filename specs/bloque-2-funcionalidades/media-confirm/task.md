@@ -1,6 +1,6 @@
 # Media — Confirmar asset · task
 
-Estado de aprobación de la ficha: PENDIENTE
+Estado de aprobación de la ficha: PARCIAL
 
 La aprobación funcional comunicada no levanta los gates externos de [spec](spec.md).
 
