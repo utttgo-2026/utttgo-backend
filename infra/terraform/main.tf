@@ -214,7 +214,7 @@ resource "aws_iam_role_policy" "bedrock_product_description" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect   = "Allow"
+        Effect = "Allow"
         Action = ["bedrock:InvokeModel"]
         Resource = [
           "arn:aws:bedrock:${var.aws_region}::foundation-model/*",
