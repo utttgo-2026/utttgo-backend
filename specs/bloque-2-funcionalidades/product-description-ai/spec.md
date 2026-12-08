@@ -157,7 +157,7 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 ## Implementación (2026-12-08)
 
 - Contrato: `GenerateProductDescriptionRequest`/`GenerateProductDescriptionResponse`, validador FluentValidation y `GenerateProductDescriptionService` en `src/UTTTGO.Api/Modules/Catalog`.
-- Puerto `IProductDescriptionGenerator` y adaptador `BedrockProductDescriptionGenerator` con AWS SDK (`AWSSDK.BedrockRuntime` 4.1.0.1). Modelo por defecto `us.anthropic.claude-3-haiku-20240307-v1:0`, configurable con `BEDROCK_MODEL_ID`; región `AWS_REGION` (por defecto `us-east-2`).
+- Puerto `IProductDescriptionGenerator` y adaptador `BedrockProductDescriptionGenerator` con AWS SDK (`AWSSDK.BedrockRuntime` 4.1.0.1). Modelo por defecto `us.anthropic.claude-haiku-4-5-20251001-v1:0`, configurable con `BEDROCK_MODEL_ID`; región `AWS_REGION` (por defecto `us-east-2`).
 - Rate limit `ai-description` (10/60 s), timeout 8 s, salida saneada y acotada a 500 caracteres, sin persistencia y fail-safe a edición manual.
 - IAM: `bedrock:InvokeModel` sobre el modelo configurado en `infra/terraform/main.tf`; **codificado, no aplicado** en esta tarea.
 - Evidencia local: `dotnet build` Release con 0 errores; unitarias verdes; snapshot OpenAPI regenerado (solo se agrega la ruta y sus esquemas).
@@ -167,7 +167,7 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 
 1. Ruta final: `POST /api/v1/products/generate-description` (instrucción del propietario, 2026-12-08). No se asigna API-043.
 2. DTO y tono: `name`, `ingredients`, `categoryId`, `tone` (`neutral` por defecto); campos desconocidos rechazados.
-3. Modelo: Claude 3 Haiku `us.anthropic.claude-3-haiku-20240307-v1:0`, configurable por entorno; timeout 8 s; región `us-east-2`.
+3. Modelo: Claude Haiku 4.5 `us.anthropic.claude-haiku-4-5-20251001-v1:0`, configurable por entorno; timeout 8 s; región `us-east-2`.
 
 ## Decisiones pendientes
 
