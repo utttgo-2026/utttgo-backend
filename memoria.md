@@ -594,3 +594,11 @@ pendiente del cliente.
   CDN futura exigiría cuidar permisos y caché sobre el bucket privado.
 - No se modificó código de producción, contratos, infraestructura ni middleware;
   el cambio quedó acotado a `tests/` y `docs/`.
+
+## Bedrock: cambio a Amazon Nova Lite (2026-12-08)
+
+- **Motivo:** `us.anthropic.claude-haiku-4-5-20251001-v1:0` falla en producción con `ResourceNotFoundException: Model use case details have not been submitted for this account` (formulario de Anthropic pendiente). Los modelos nativos de Amazon no lo requieren.
+- **Decisión:** `us.amazon.nova-lite-v1:0` (perfil cross-region ACTIVE en `us-east-2`, verificado con AWS CLI con la sesión ya configurada, sin credenciales nuevas). Alternativas ACTIVE probadas: `us.amazon.nova-2-lite-v1:0` y `us.amazon.nova-micro-v1:0`.
+- **Contrato de API:** sin cambios (`suggestedDescription`, `model`, `generatedAt`, tonos `friendly|neutral|concise`). Cambia solo el esquema de InvokeModel del adaptador (`messages-v1`, `inferenceConfig.max_new_tokens`, respuesta `output.message.content[].text`).
+- **Pendiente del propietario:** `terraform apply` para actualizar la política `catalog-bedrock-description` (ahora limitada a Nova Lite). Hasta entonces la invocación en AWS seguirá sin IAM correcto. Invocación real no verificada.
+- **Error a evitar:** no usar IDs de Anthropic en Bedrock sin confirmar que la cuenta tiene el caso de uso aprobado.

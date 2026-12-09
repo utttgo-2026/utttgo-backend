@@ -16,7 +16,7 @@ descripciones; no modifica el contrato de creación/edición de productos.
 | DEV-AI-01 · contrato y validación | Ruta, DTO, validador y OpenAPI | Evidencia: contrato alineado con código y snapshot OpenAPI fechado 2026-12-08. | DONE |
 | DEV-AI-02 · autorización | Perfil local, rol `Seller` y cuenta `Active` | Evidencia: servicio y pruebas unitarias fechadas 2026-12-08. | DONE |
 | DEV-AI-03 · rate limit y fallback | Redis `ai-description`, `503` manual | Evidencia: gate y servicio revisados 2026-12-08. | DONE |
-| DEV-AI-04 · adaptador | Bedrock con perfil `us.anthropic.claude-haiku-4-5-20251001-v1:0` | Evidencia: adaptador y doble local revisados 2026-12-08. | DONE |
+| DEV-AI-04 · adaptador | Bedrock con perfil `us.amazon.nova-lite-v1:0` | Evidencia: adaptador y doble local revisados 2026-12-08. | DONE |
 | DEV-AI-05 · documentación | Guía Expo/React Native y fallback manual | Evidencia: guía móvil actualizada 2026-12-08. | DONE |
 
 ## Tareas bloqueadas hasta decisión y gates SDD

@@ -11,7 +11,7 @@ namespace UTTTGO.Api.Modules.Catalog.Infrastructure;
 
 public sealed class BedrockOptions
 {
-    public string ModelId { get; set; } = "us.anthropic.claude-haiku-4-5-20251001-v1:0";
+    public string ModelId { get; set; } = "us.amazon.nova-lite-v1:0";
     public int MaxOutputTokens { get; set; } = 300;
     public int TimeoutSeconds { get; set; } = 8;
 }
@@ -24,7 +24,9 @@ public sealed partial class BedrockProductDescriptionGenerator(IAmazonBedrockRun
     : IProductDescriptionGenerator
 {
     private const int MaxDescriptionLength = 500;
-    private const string AnthropicVersion = "bedrock-2023-05-31";
+    // Amazon Nova request/response schema (InvokeModel). Amazon-native models do not
+    // require a third-party use-case form, unlike Anthropic models on Bedrock.
+    private const string NovaSchemaVersion = "messages-v1";
     private const string SystemPrompt =
         "Eres un redactor de descripciones de productos para una aplicación universitaria de venta de comida. " +
         "Escribes en español de México, con lenguaje claro y atractivo. " +
@@ -107,22 +109,26 @@ public sealed partial class BedrockProductDescriptionGenerator(IAmazonBedrockRun
             """;
         var payload = new
         {
-            anthropic_version = AnthropicVersion,
-            max_tokens = configuration.MaxOutputTokens,
-            temperature = 0.7,
-            system = SystemPrompt,
+            schemaVersion = NovaSchemaVersion,
+            system = new[] { new { text = SystemPrompt } },
             messages = new[]
             {
                 new
                 {
                     role = "user",
-                    content = new[] { new { type = "text", text = userPrompt } }
+                    content = new[] { new { text = userPrompt } }
                 }
+            },
+            inferenceConfig = new
+            {
+                max_new_tokens = configuration.MaxOutputTokens,
+                temperature = 0.7
             }
         };
         return JsonSerializer.Serialize(payload);
     }
 
+    // Nova responses: { "output": { "message": { "role": "assistant", "content": [ { "text": "..." } ] } } }
     private static string ExtractText(Stream? body)
     {
         if (body is null)
@@ -132,15 +138,16 @@ public sealed partial class BedrockProductDescriptionGenerator(IAmazonBedrockRun
             bufferSize: 1024, leaveOpen: true);
         var json = reader.ReadToEnd();
         using var document = JsonDocument.Parse(json);
-        if (!document.RootElement.TryGetProperty("content", out var content) ||
+        if (!document.RootElement.TryGetProperty("output", out var output) ||
+            !output.TryGetProperty("message", out var message) ||
+            !message.TryGetProperty("content", out var content) ||
             content.ValueKind != JsonValueKind.Array)
             throw new InvalidOperationException("Bedrock returned an unexpected response shape.");
 
         var text = new StringBuilder();
         foreach (var block in content.EnumerateArray())
         {
-            if (block.TryGetProperty("type", out var type) && type.GetString() == "text" &&
-                block.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String)
+            if (block.TryGetProperty("text", out var value) && value.ValueKind == JsonValueKind.String)
                 text.Append(value.GetString());
         }
 
