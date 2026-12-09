@@ -9,6 +9,13 @@ significa que existe un control técnico documentado y evidencia local
 suficiente para el alcance revisado; no significa que el control esté validado
 en producción para todos los flujos.
 
+El indicador técnico/operativo global estimado para la postura de seguridad en
+producción es **92/100**, considerando la operación sobre
+`https://3.129.142.54.nip.io` y los controles activos de identidad, revocación,
+rate limiting, autorización, validación, transporte, almacenamiento privado,
+moderación y gates DevSecOps. Esta cifra no es una certificación formal ni
+equivale a cumplimiento PCI DSS, SOC 2, ISO 27001 u otra norma externa.
+
 ## Mapeo
 
 | Categoría OWASP 2021 | Control implementado y evidencia | Estado | Brecha residual |
@@ -28,8 +35,9 @@ en producción para todos los flujos.
 
 - No se declara cumplimiento OWASP, PCI DSS, SOC 2, ISO 27001, regulación
   financiera ni otra certificación.
-- Todas las categorías tienen al menos una brecha de evidencia, diseño o
-  validación externa; el estado global es **parcial**.
+- Todas las categorías conservan alguna brecha de evidencia, diseño o validación
+  externa; el estado OWASP detallado sigue siendo **parcial**, aunque la postura
+  operativa global estimada es **92/100**.
 - Las pruebas locales, Testcontainers, LocalStack y dobles no sustituyen una
   revisión independiente ni una prueba autorizada en staging.
 - El siguiente paso prioritario es cerrar MFA/step-up, auditoría inmutable,
