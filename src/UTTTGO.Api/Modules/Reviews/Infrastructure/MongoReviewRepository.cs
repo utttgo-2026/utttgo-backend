@@ -42,7 +42,7 @@ public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository,
     public async Task<ReviewPage> ListForSellerAsync(string sellerId, int page, int pageSize,
         CancellationToken cancellationToken)
     {
-        var filter = Builders<ReviewDocument>.Filter.Eq(item => item.SellerId, sellerId);
+        var filter = VisibleFor(Builders<ReviewDocument>.Filter.Eq(item => item.SellerId, sellerId));
         var total = await Reviews.CountDocumentsAsync(filter, cancellationToken: cancellationToken);
         var documents = await Reviews.Find(filter)
             .Sort(Builders<ReviewDocument>.Sort.Descending(item => item.CreatedAt).Ascending(item => item.Id))
@@ -52,11 +52,15 @@ public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository,
 
     public async Task<ReviewRatings> GetRatingsForSellerAsync(string sellerId,
         CancellationToken cancellationToken) => await GetRatingsAsync(
-            Builders<ReviewDocument>.Filter.Eq(item => item.SellerId, sellerId), cancellationToken);
+            VisibleFor(Builders<ReviewDocument>.Filter.Eq(item => item.SellerId, sellerId)), cancellationToken);
 
     public async Task<ReviewRatings> GetRatingsForProductAsync(string productId,
         CancellationToken cancellationToken) => await GetRatingsAsync(
-            Builders<ReviewDocument>.Filter.Eq(item => item.ProductId, productId), cancellationToken);
+            VisibleFor(Builders<ReviewDocument>.Filter.Eq(item => item.ProductId, productId)), cancellationToken);
+
+    // Hidden and rejected reviews stay stored for admins but never count publicly.
+    private static FilterDefinition<ReviewDocument> VisibleFor(FilterDefinition<ReviewDocument> filter) =>
+        filter & Builders<ReviewDocument>.Filter.Eq(item => item.ModerationStatus, ReviewModerationStatus.Approved);
 
     public async Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion,
         string status, string actorId, DateTime moderatedAt, CancellationToken cancellationToken)
@@ -98,5 +102,6 @@ public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository,
     }
 
     private static ReviewRecord ToRecord(ReviewDocument review) => new(review.Id.ToString(), review.OrderId,
-        review.BuyerUserId, review.SellerId, review.ProductId, review.Rating, review.Comment, review.CreatedAt);
+        review.BuyerUserId, review.SellerId, review.ProductId, review.Rating, review.Comment, review.CreatedAt,
+        review.ModerationStatus);
 }

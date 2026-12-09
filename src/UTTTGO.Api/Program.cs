@@ -368,6 +368,7 @@ builder.Services.AddScoped<IModerateReviewService, ModerateReviewService>();
 builder.Services.AddScoped<IWeeklyReportService, WeeklyReportService>();
 builder.Services.AddScoped<IReviewsRateLimitGate, RedisReviewsRateLimitGate>();
 builder.Services.AddScoped<ICreateReviewService, CreateReviewService>();
+builder.Services.AddScoped<IListOwnSellerReviewsService, ListOwnSellerReviewsService>();
 builder.Services.AddScoped<ListSellerReviewsService>();
 builder.Services.AddScoped<IListSellerReviewsService>(services => services.GetRequiredService<ListSellerReviewsService>());
 builder.Services.AddScoped<ISellerRatingsReader>(services => services.GetRequiredService<ListSellerReviewsService>());

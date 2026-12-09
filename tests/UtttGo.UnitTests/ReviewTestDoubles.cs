@@ -38,16 +38,16 @@ internal sealed class ReviewsRepositoryDouble : IReviewRepository
     public Task<ReviewPage> ListForSellerAsync(string sellerId, int page, int pageSize,
         CancellationToken cancellationToken)
     {
-        var all = Reviews.Where(item => item.SellerId == sellerId).OrderByDescending(item => item.CreatedAt)
+        var all = Reviews.Where(item => item.SellerId == sellerId && item.ModerationStatus == ReviewModerationStatus.Approved).OrderByDescending(item => item.CreatedAt)
             .ToList();
         return Task.FromResult(new ReviewPage(all.Skip((page - 1) * pageSize).Take(pageSize).ToList(), all.Count));
     }
 
     public Task<ReviewRatings> GetRatingsForSellerAsync(string sellerId, CancellationToken cancellationToken) =>
-        Task.FromResult(Ratings(Reviews.Where(item => item.SellerId == sellerId)));
+        Task.FromResult(Ratings(Reviews.Where(item => item.SellerId == sellerId && item.ModerationStatus == ReviewModerationStatus.Approved)));
 
     public Task<ReviewRatings> GetRatingsForProductAsync(string productId, CancellationToken cancellationToken) =>
-        Task.FromResult(Ratings(Reviews.Where(item => item.ProductId == productId)));
+        Task.FromResult(Ratings(Reviews.Where(item => item.ProductId == productId && item.ModerationStatus == ReviewModerationStatus.Approved)));
     public Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion, string status,
         string actorId, DateTime moderatedAt, CancellationToken cancellationToken) => Task.FromResult(new ReviewModerationWriteResult(ReviewModerationWriteOutcome.NotFound));
     public Task<WeeklyReviewMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,

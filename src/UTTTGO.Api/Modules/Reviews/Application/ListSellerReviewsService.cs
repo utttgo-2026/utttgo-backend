@@ -26,12 +26,8 @@ public sealed class ListSellerReviewsService(IReviewsRateLimitGate rateLimit, IR
         {
             if (!await rateLimit.IsAllowedForReadAsync(cancellationToken))
                 return new(ListSellerReviewsOutcome.RateLimited);
-            var page = await reviews.ListForSellerAsync(sellerId, query.Page, query.PageSize, cancellationToken);
-            var ratings = await reviews.GetRatingsForSellerAsync(sellerId, cancellationToken);
-            return new(ListSellerReviewsOutcome.Success, new(
-                page.Items.Select(review => new SellerReviewItem(review.ReviewId, review.ProductId,
-                    review.Rating, review.Comment, review.CreatedAt)).ToList(), query.Page, query.PageSize,
-                PaginationCount.FromCount(page.Total), ratings.Average, ToBreakdown(ratings.Breakdown)));
+            var response = await BuildAsync(reviews, sellerId, query, cancellationToken);
+            return new(ListSellerReviewsOutcome.Success, response);
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
@@ -51,6 +47,18 @@ public sealed class ListSellerReviewsService(IReviewsRateLimitGate rateLimit, IR
     {
         var ratings = await reviews.GetRatingsForProductAsync(productId, cancellationToken);
         return new(ratings.Average, ratings.Count);
+    }
+
+    // Shared by the public listing (API-031) and the seller's own listing (sellers/me/reviews).
+    public static async Task<SellerReviewsResponse> BuildAsync(IReviewRepository reviews, string sellerId,
+        SellerReviewsQuery query, CancellationToken cancellationToken)
+    {
+        var page = await reviews.ListForSellerAsync(sellerId, query.Page, query.PageSize, cancellationToken);
+        var ratings = await reviews.GetRatingsForSellerAsync(sellerId, cancellationToken);
+        return new(
+            page.Items.Select(review => new SellerReviewItem(review.ReviewId, review.ProductId,
+                review.Rating, review.Comment, review.CreatedAt)).ToList(), query.Page, query.PageSize,
+            PaginationCount.FromCount(page.Total), ratings.Average, ToBreakdown(ratings.Breakdown));
     }
 
     private static RatingBreakdown ToBreakdown(IReadOnlyDictionary<int, long> breakdown) =>

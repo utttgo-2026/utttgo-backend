@@ -92,3 +92,7 @@ El contrato `IDeliveredOrderReader` acredita entrega, comprador, vendedor y prod
 ## Criterios de preparación para desarrollo
 
 Alcance [IMPLEMENTED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) por autorización explícita del propietario el 2026-11-23. REV-01..04 se verifican con pruebas locales aisladas y sin calificaciones inventadas.
+
+## Actualización 2026-12-09: moderación de comentario
+
+El comentario se modera con `ITextModerationService` (Bedrock Guardrails) antes de guardarse. Rechazo: `422 CONTENT_MODERATION_REJECTED` con `rejectedFields` que apunta a `comment`. Guardrail caído: `503 TEXT_MODERATION_UNAVAILABLE` y nada se guarda. Una reseña sin comentario no llama al guardrail. La edición de reseñas no tiene contrato aprobado y no se implementa.

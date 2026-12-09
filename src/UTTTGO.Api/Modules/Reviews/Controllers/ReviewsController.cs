@@ -10,8 +10,8 @@ namespace UTTTGO.Api.Modules.Reviews.Controllers;
 
 [ApiController]
 public sealed class ReviewsController(ICreateReviewService create,
-    IListSellerReviewsService list, IValidator<CreateReviewRequest> createValidator,
-    IValidator<SellerReviewsQuery> listValidator) : ControllerBase
+    IListSellerReviewsService list, IListOwnSellerReviewsService ownList,
+    IValidator<CreateReviewRequest> createValidator, IValidator<SellerReviewsQuery> listValidator) : ControllerBase
 {
     [HttpPost("api/v1/orders/{orderId}/review")]
     [ProducesResponseType(typeof(ReviewResponse), StatusCodes.Status201Created)]
@@ -20,6 +20,7 @@ public sealed class ReviewsController(ICreateReviewService create,
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ContentModerationError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Create(string orderId, [FromBody] CreateReviewRequest request,
@@ -44,6 +45,46 @@ public sealed class ReviewsController(ICreateReviewService create,
             CreateReviewOutcome.AlreadyExists => Conflict(ApiError.Create(HttpContext, 409,
                 "REVIEW_ALREADY_EXISTS", "El pedido ya tiene una reseña.")),
             CreateReviewOutcome.RateLimited => StatusCode(429, ApiError.Create(HttpContext, 429,
+                "RATE_LIMITED", "Intenta de nuevo más tarde.")),
+            CreateReviewOutcome.ContentRejected => StatusCode(422,
+                ContentModerationError.Rejected(HttpContext, result.RejectedFields ?? [])),
+            // Fail-closed: a comment that cannot be checked by the guardrail is never published.
+            CreateReviewOutcome.ModerationUnavailable => StatusCode(503, ApiError.Create(HttpContext, 503,
+                ContentModerationError.UnavailableCode,
+                "No pudimos revisar el comentario en este momento. Intenta de nuevo en unos minutos.")),
+            _ => StatusCode(503, ApiError.Create(HttpContext, 503,
+                "REVIEW_UNAVAILABLE", "Servicio temporalmente no disponible."))
+        };
+    }
+
+    [HttpGet("api/v1/sellers/me/reviews")]
+    [ProducesResponseType(typeof(SellerReviewsResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> ListOwn([FromQuery] string? page, [FromQuery] string? pageSize,
+        CancellationToken cancellationToken)
+    {
+        var token = BearerTokenReader.Read(Request);
+        if (token is null)
+            return Unauthorized(ApiError.Create(HttpContext, 401, "UNAUTHORIZED", "Sesión no autorizada."));
+        var query = new SellerReviewsQuery(ParsePage(page), ParsePageSize(pageSize));
+        if (!(await listValidator.ValidateAsync(query, cancellationToken)).IsValid)
+            return BadRequest(ApiError.Create(HttpContext, 400, "VALIDATION_ERROR", "Solicitud inválida."));
+
+        var result = await ownList.ListAsync(token, query, cancellationToken);
+        return result.Outcome switch
+        {
+            ListOwnSellerReviewsOutcome.Success => Ok(result.Response),
+            ListOwnSellerReviewsOutcome.Unauthorized => Unauthorized(ApiError.Create(HttpContext, 401,
+                "UNAUTHORIZED", "Sesión no autorizada.")),
+            ListOwnSellerReviewsOutcome.AccountNotActive => StatusCode(403, ApiError.Create(HttpContext, 403,
+                "ACCOUNT_NOT_ACTIVE", "Cuenta no activa.")),
+            ListOwnSellerReviewsOutcome.NotSeller => StatusCode(403, ApiError.Create(HttpContext, 403,
+                "SELLER_ROLE_REQUIRED", "Se requiere rol de vendedor.")),
+            ListOwnSellerReviewsOutcome.RateLimited => StatusCode(429, ApiError.Create(HttpContext, 429,
                 "RATE_LIMITED", "Intenta de nuevo más tarde.")),
             _ => StatusCode(503, ApiError.Create(HttpContext, 503,
                 "REVIEW_UNAVAILABLE", "Servicio temporalmente no disponible."))

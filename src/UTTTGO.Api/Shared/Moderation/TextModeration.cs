@@ -78,6 +78,7 @@ public static class RejectionMessages
         "name" => "El nombre contiene lenguaje no permitido. Cámbialo para continuar.",
         "description" => "La descripción contiene lenguaje no permitido. Cámbiala para continuar.",
         "storeName" => "El nombre del establecimiento contiene lenguaje no permitido.",
+        "comment" => "El comentario contiene lenguaje no permitido. Cámbialo para continuar.",
         "generatedDescription" => "La descripción sugerida no se puede usar. Escribe la tuya manualmente.",
         _ when field.StartsWith("ingredients[", StringComparison.Ordinal) =>
             "Un ingrediente contiene lenguaje no permitido. Corrígelo para continuar.",

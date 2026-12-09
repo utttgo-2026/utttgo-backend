@@ -804,6 +804,37 @@ en `Delivered`. El servidor deriva vendedor y producto desde Orders.
 `productId`, `rating`, `comment` y `createdAt`. Un segundo intento para el
 mismo pedido responde `409 REVIEW_ALREADY_EXISTS`.
 
+El comentario se modera automáticamente con Amazon Bedrock Guardrails antes de
+guardarse. Las críticas negativas legítimas (servicio lento, comida fría, sabor
+malo) se publican; los insultos, amenazas, discriminación o contenido sexual,
+incluidas las evasiones con números o símbolos, se rechazan:
+
+```json
+{
+  "correlationId": "0HNEU7KQ3F5V2:00000011",
+  "status": 422,
+  "code": "CONTENT_MODERATION_REJECTED",
+  "message": "El contenido no cumple las normas de la comunidad. Revisa los campos marcados.",
+  "rejectedFields": [
+    { "field": "comment", "message": "El comentario contiene lenguaje no permitido. Cámbialo para continuar." }
+  ]
+}
+```
+
+Si Guardrails no responde, el servidor falla cerrado: `503` con
+`code: "TEXT_MODERATION_UNAVAILABLE"` y no guarda la reseña. Reintentar más
+tarde es seguro, porque ninguna reseña queda a medias.
+
+Errores de creación: `400 VALIDATION_ERROR` (rating fuera de rango),
+`401 UNAUTHORIZED`, `403 ACCOUNT_NOT_ACTIVE`, `404 ORDER_NOT_FOUND` (pedido
+inexistente, ajeno o no entregado), `409 REVIEW_ALREADY_EXISTS`,
+`422 CONTENT_MODERATION_REJECTED`, `429 RATE_LIMITED`,
+`503 TEXT_MODERATION_UNAVAILABLE` o `503 REVIEW_UNAVAILABLE`.
+
+No hay edición ni borrado de reseñas desde la app: el contrato aprobado solo
+cubre creación y lectura. Las reseñas ocultas o rechazadas por un administrador
+dejan de aparecer en los listados y en los promedios.
+
 ### 6.2 Listar reseñas de vendedor
 
 `GET /api/v1/sellers/{sellerId}/reviews?page=1&pageSize=20` es público. El
@@ -820,7 +851,36 @@ máximo de `pageSize` es 50 y el orden es más reciente primero.
 }
 ```
 
-Las reseñas públicas no exponen comprador, pedido ni datos personales.
+Las reseñas públicas no exponen comprador, pedido ni datos personales. Solo
+aparecen reseñas con estado de moderación `APPROVED`; `averageRating`,
+`totalCount` y la distribución usan únicamente esas reseñas. Sin reseñas
+visibles, `averageRating` es `null` y los contadores son `0`. Errores:
+`400 VALIDATION_ERROR` (ID o paginación inválidos), `429`, `503`.
+
+### 6.3 Mis reseñas (vendedor autenticado)
+
+`GET /api/v1/sellers/me/reviews?page=1&pageSize=20` requiere Bearer, cuenta
+`Active` y rol `Seller`. El vendedor se resuelve desde su perfil local: el
+cliente no envía ningún ID. Devuelve el mismo cuerpo que el listado público,
+con las mismas reglas de visibilidad y paginación.
+
+```json
+{
+  "items": [
+    { "reviewId": "665f2b1e8b3f2a0012ab9001", "productId": "665f1c2e8b3f2a0012ab34cd",
+      "rating": 2, "comment": "La comida llegó fría y tardó mucho", "createdAt": "2026-12-08T18:20:00Z" }
+  ],
+  "page": 1,
+  "pageSize": 20,
+  "totalCount": 1,
+  "averageRating": 2.00,
+  "ratingBreakdown": { "one": 0, "two": 1, "three": 0, "four": 0, "five": 0 }
+}
+```
+
+Errores: `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `403 ACCOUNT_NOT_ACTIVE`,
+`403 SELLER_ROLE_REQUIRED` (cuenta sin rol de vendedor), `429 RATE_LIMITED`,
+`503 REVIEW_UNAVAILABLE`.
 
 ## 8. Contrato único de error
 

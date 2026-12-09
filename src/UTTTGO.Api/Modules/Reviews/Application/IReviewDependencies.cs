@@ -20,8 +20,17 @@ public interface IReviewsRateLimitGate
     Task<bool> IsAllowedForReadAsync(CancellationToken cancellationToken);
 }
 
+public static class ReviewModerationStatus
+{
+    // Only APPROVED reviews are public: listings, averages and breakdowns exclude every other status.
+    public const string Approved = "APPROVED";
+    public const string Rejected = "REJECTED";
+    public const string Hidden = "HIDDEN";
+}
+
 public sealed record ReviewRecord(string ReviewId, string OrderId, string BuyerUserId, string SellerId,
-    string ProductId, int Rating, string? Comment, DateTime CreatedAt);
+    string ProductId, int Rating, string? Comment, DateTime CreatedAt,
+    string ModerationStatus = ReviewModerationStatus.Approved);
 
 public sealed record ReviewPage(IReadOnlyList<ReviewRecord> Items, long Total);
 

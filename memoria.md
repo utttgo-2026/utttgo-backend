@@ -655,3 +655,14 @@ pendiente del cliente.
 - Sin token de vendedor no se ha ejecutado un rechazo real end-to-end en producción; las pruebas de rechazo siguen siendo de integración.
 - **Verificación en vivo (2026-12-09):** `generate-description` en producción con cuenta de vendedor del propietario. Aprobado (comida legítima) → `200` con `suggestedDescription`; rechazo por leetspeak en `ingredients[1]` → `422` `CONTENT_MODERATION_REJECTED` con `rejectedFields`; rechazo por separadores en `name` → `422` con `rejectedFields: [{"field":"name"}]`. No se probó el `503`. Nada se persistió.
 - **Incidente de credenciales (2026-12-09):** un token de sesión de otra cuenta se pegó en el chat durante la verificación. No se usó para pruebas; debe revocarse. Ninguna credencial quedó en el repositorio.
+
+## Reseñas con moderación de texto y "Mis reseñas" (2026-12-09)
+
+- Rama `feat/reviews-bedrock-moderation` desde `origin/main` (`2e42129`). Auditoría: creación (API-030), listado público con promedio, total y distribución (API-031) y moderación admin (API-041) ya existían.
+- **Añadido:** comentario moderado con `ITextModerationService` (Bedrock Guardrails) antes de guardar. Rechazo `422 CONTENT_MODERATION_REJECTED` con `rejectedFields: [{field:"comment"}]`; fallo del guardrail `503 TEXT_MODERATION_UNAVAILABLE` (fail-closed, nada se guarda). Orden: auth → cuenta → rate limit → pedido entregado → duplicado → moderación → insertar.
+- **Corregido:** el listado público y los promedios incluían reseñas ocultas o rechazadas por admin. Ahora solo cuentan `moderationStatus = APPROVED` (filtro en Mongo, antes de paginar). Índice nuevo `sellerId_status_createdAt_id`.
+- **Añadido:** `GET /api/v1/sellers/me/reviews` ("Mis reseñas"). Ruta nueva: ficha `specs/bloque-2-funcionalidades/seller-own-reviews/`; pendiente confirmación formal del propietario.
+- **No añadido (sin contrato aprobado):** edición de reseñas por el comprador y filtro por estrellas en el listado. Quedan documentados como fuera de alcance de la app.
+- **Riesgo abierto:** que Bedrock acepte críticas negativas legítimas depende de la configuración del guardrail en AWS; los tests usan `GuardrailStub` y no lo verifican.
+- **Pruebas:** unitarias 498/498; seguridad y integración con Testcontainers no corren sin Docker en esta máquina (fallo de conexión al motor). Las pruebas de reseñas de integración y seguridad que no usan contenedores pasan.
+- **Lección:** `ReviewsEndpointTests` usaba `WebApplicationFactory` plano, que resuelve el cliente real de Bedrock. Toda factory que cree reseñas con comentario debe sustituir `IGuardrailClient`.

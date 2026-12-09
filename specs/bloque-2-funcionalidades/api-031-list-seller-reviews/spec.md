@@ -91,3 +91,7 @@ El lector usa `sellerId`, índice compuesto y proyección pública mínima. Expo
 ## Criterios de preparación para desarrollo
 
 Alcance [IMPLEMENTED](../../../docs/sdd-guia-api-atomica.md#estados-operativos) por autorización explícita del propietario el 2026-11-23. LIST-01..04 se verifican con pruebas locales de paginación, aislamiento y privacidad.
+
+## Actualización 2026-12-09: solo reseñas visibles
+
+El listado público, `averageRating`, `totalCount` y `ratingBreakdown` solo cuentan reseñas con `moderationStatus = APPROVED`. Las ocultas o rechazadas por administración (API-041) no se muestran. La ruta propia del vendedor `GET /api/v1/sellers/me/reviews` está en [seller-own-reviews](../seller-own-reviews/spec.md).
