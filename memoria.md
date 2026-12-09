@@ -625,3 +625,13 @@ pendiente del cliente.
 - **Pendiente del propietario:** `terraform apply`, revisar la lista de palabras y los niveles de filtro, y fijar `BEDROCK_GUARDRAIL_VERSION` a una versión publicada. Sin `BEDROCK_GUARDRAIL_ID` en el servidor, publicar productos y perfiles responde `503`.
 - **No verificado:** el comportamiento real del guardrail (filtros, lista, falsos positivos) no se ha probado contra AWS. Las pruebas usan un doble de `IGuardrailClient`.
 - **Hallazgo previo, no corregido aquí:** `docker-compose.yml` no pasaba `BEDROCK_MODEL_ID` al contenedor. Las variables `BEDROCK_GUARDRAIL_*` sí se pasan ahora.
+
+## Guardrail de moderación desplegado (2026-12-09)
+
+- **Creado en AWS (us-east-2):** guardrail `utttgo-text-moderation`, id `7crt5ebh3bds`, versión publicada `1`. Permiso `catalog-bedrock-text-moderation` sobre el ARN exacto del guardrail, en `utttgo-dev-ec2-role`.
+- **Apply acotado con `-target`:** solo los 3 recursos del guardrail y su permiso IAM. El plan completo también proponía crear OIDC de GitHub, SNS con suscripción de correo, alarmas CloudWatch y una política `catalog-bedrock-description` que ya existía en AWS. Nada de eso se aplicó; queda pendiente de aprobación explícita.
+- **Estado de Terraform:** el estado vive en el archivo local `infra/terraform/terraform.tfstate` (serial actualizado). No hay bucket de estado remoto ni tabla de locks en la cuenta; `backend "s3" {}` nunca se migró. Un `plan` completo sin `-target` no es seguro hasta reconciliar estado y cuenta.
+- **Hallazgo:** el guardrail no detecta leetspeak ni separadores (`p3nd3j0`, `P.E.N.D.E.J.O` → `NONE`). La detección depende de la variante normalizada que envía la app (`pendejo` → `GUARDRAIL_INTERVENED`).
+- **Comida mexicana probada con ApplyGuardrail:** pollo, huevos, chile, chorizo, tacos de lengua y tacos de pastor con piña → `NONE`.
+- **EC2:** `BEDROCK_GUARDRAIL_ID`, `BEDROCK_GUARDRAIL_VERSION` y `BEDROCK_GUARDRAIL_TIMEOUT_SECONDS` escritas en `/opt/utttgo/.env` vía SSM. Las imágenes actuales no leen estas variables; hacen falta la imagen nueva y un `docker compose up` del despliegue.
+- **Observación:** `/opt/utttgo/.env` tiene modo `664` (legible por grupo). Conviene restringirlo a `600`.
