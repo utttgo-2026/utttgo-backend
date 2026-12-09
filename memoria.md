@@ -646,4 +646,4 @@ pendiente del cliente.
 
 ## Suscripción de alertas creada (2026-12-09)
 
-- Suscripción de correo al tópico `utttgo-dev-alerts` creada con el buzón de `budget_alert_email`. Estado: **PendingConfirmation**; el propietario debe confirmar el enlace que AWS envía a ese buzón. Hasta confirmar, las alarmas no notifican.
+- Suscripción de correo al tópico `utttgo-dev-alerts` creada con el buzón de `budget_alert_email`. Estado: **Confirmed** (verificado en AWS el 2026-12-09; ARN de suscripción definitivo).
