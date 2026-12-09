@@ -44,10 +44,10 @@
 
 ## Actualización 2026-12-08
 
-- `POST /api/v1/products/generate-description` está implementado con Amazon Bedrock y el perfil `us.amazon.nova-lite-v1:0`; la invocación productiva no está verificada en este documento.
+- `POST /api/v1/products/generate-description` está implementado con Amazon Bedrock y el perfil `us.amazon.nova-lite-v1:0`; la invocación productiva está verificada en vivo en producción: `POST https://3.129.142.54.nip.io/api/v1/products/generate-description` → HTTP 200 OK, `model` = `us.amazon.nova-lite-v1:0`, `generatedAt` = `2026-12-09T03:26:30.0011101Z` (evidencia aportada por el propietario; no reproducida por el agente).
 - `POST /api/v1/media/confirm` está implementado localmente como compatibilidad idempotente de la confirmación Media.
 - OpenCode y herramientas MCP/integraciones de apoyo fueron utilizados como asistencia de IA/operación; Terraform y AWS CLI se utilizaron para preparar y verificar permisos IAM, el perfil cross-region de Bedrock y la operación en AWS.
-- La invocación de Bedrock con el perfil `us.amazon.nova-lite-v1:0` queda pendiente de evidencia fechada; el intento con Haiku 4.5 falló por formulario de Anthropic no enviado; la aplicación conserva el fallback manual y el rate limiting Redis.
+- La invocación de Bedrock con el perfil `us.amazon.nova-lite-v1:0` está verificada en vivo en producción: `POST https://3.129.142.54.nip.io/api/v1/products/generate-description` → HTTP 200 OK, `model` = `us.amazon.nova-lite-v1:0`, `generatedAt` = `2026-12-09T03:26:30.0011101Z` (evidencia aportada por el propietario; no reproducida por el agente); el intento con Haiku 4.5 falló por formulario de Anthropic no enviado; la aplicación conserva el fallback manual y el rate limiting Redis.
 - La última evidencia reproducible documentada de suites es histórica (`439` unitarias, `351` integración y `230` seguridad); no se declara 100% actualizado ni producción funcional completa sin reejecución y sondas fechadas.
 | 33 | Otras pruebas | E2E móvil (`MobileSessionJourneyTests`; Expo Go real pendiente), concurrencia de outbox/índices y contrato OpenAPI; **no** Pact/NBomber/Chaos (prohibidos por la constitución) | `tests/UtttGo.IntegrationTests/` |
 | 34 | Health / operación | `GET /health` fail-closed → 503 si MongoDB/Redis fallan; readiness en Nginx y liveness TCP 8080 en el contenedor | `Shared/Health/`, `AGENTS.md` § 8 |
