@@ -647,3 +647,9 @@ pendiente del cliente.
 ## Suscripción de alertas creada (2026-12-09)
 
 - Suscripción de correo al tópico `utttgo-dev-alerts` creada con el buzón de `budget_alert_email`. Estado: **Confirmed** (verificado en AWS el 2026-12-09; ARN de suscripción definitivo).
+
+## Moderación de texto desplegada y verificada (2026-12-09)
+
+- PR #103 fusionado en `main` (commit `023efad`). Las notas anteriores de «no verificado» y «no desplegado» quedan superadas por esta entrada.
+- Producción: `/openapi/v1.json` incluye `ContentModerationError`; las dos réplicas tienen `BEDROCK_GUARDRAIL_ID=7crt5ebh3bds`, versión `1` y timeout `5`.
+- Sin token de vendedor no se ha ejecutado un rechazo real end-to-end en producción; las pruebas de rechazo siguen siendo de integración.

@@ -349,6 +349,8 @@ Todos los errores usan `{ "correlationId", "status", "code", "message" }`. La re
 
 ### 4.9 Moderación de texto (Amazon Bedrock Guardrails)
 
+**Estado:** activa en producción desde el PR #103 (commit `023efad`, 2026-12-09).
+
 Antes de guardar o devolver texto escrito por vendedores o sugerido por IA, el backend lo revisa. Si el texto no cumple las normas, la operación **no se realiza** y la respuesta indica el campo exacto para que la app lo resalte sin borrar el formulario.
 
 **Endpoints y campos revisados**
@@ -395,7 +397,7 @@ Nada se guardó. Conserva el formulario y ofrece reintentar. La moderación fall
 
 **Ejemplos para pruebas en Expo**
 
-Los ejemplos siguientes muestran la forma del contrato. **Los resultados reales dependen de Amazon Bedrock Guardrails y todavía no están verificados contra AWS**; úsalos para construir la UI, no como garantía de qué se rechaza.
+Los ejemplos siguientes muestran la forma del contrato. Los filtros y la lista de palabras se verificaron contra AWS con `ApplyGuardrail`: la comida legítima devuelve `NONE` y los insultos devuelven `GUARDRAIL_INTERVENED`. Las variantes con números y separadores las bloquea el backend al normalizar el texto. Úsalos para construir la UI.
 
 | Payload | Resultado esperado |
 |---|---|
@@ -406,7 +408,7 @@ Los ejemplos siguientes muestran la forma del contrato. **Los resultados reales 
 
 **Notas**
 
-- Con el guardrail sin configurar en el servidor, todas las rutas de la tabla responden `503`. Es el comportamiento esperado hasta completar el despliegue.
+- Si el servicio de moderación no está disponible, las rutas de la tabla responden `503 TEXT_MODERATION_UNAVAILABLE` (fallo cerrado).
 - El `correlationId` sirve para soporte; no lo muestres como error de usuario.
 
 ## 5. Pedidos (API-023 a API-029)

@@ -1,7 +1,7 @@
 # Moderación automática de texto (Amazon Bedrock Guardrails) · spec
 
 Estado de aprobación de la ficha: **APROBADA** por el propietario (2026-12-09).
-Estado operativo: implementado localmente en la rama `feat/bedrock-text-moderation`; **no** desplegado; el guardrail **no** está creado en AWS (no se ejecutó `terraform apply`).
+Estado operativo: **desplegado y activo en producción** desde el PR #103 (commit `023efad`, 2026-12-09). Guardrail `7crt5ebh3bds`, versión publicada `1`, en `us-east-2`.
 
 ## Autoridad y alcance
 
@@ -42,7 +42,9 @@ Los nombres son los **campos públicos del JSON** que envía el cliente.
 
 Credenciales: instance profile de la EC2. Ninguna clave en código ni en configuración.
 
-## Infraestructura (Terraform, no aplicada)
+## Infraestructura (Terraform, aplicada)
+
+Aplicada el 2026-12-09 con `terraform apply` acotado (`-target`) a los recursos del guardrail y su permiso IAM. Verificado: `BEDROCK_GUARDRAIL_ID` y `BEDROCK_GUARDRAIL_VERSION` están en el entorno de ambas réplicas de la API.
 
 - `aws_bedrock_guardrail.text_moderation` en `us-east-2`: filtros de contenido `HATE` (HIGH), `INSULTS` (MEDIUM), `SEXUAL` (HIGH), `VIOLENCE` (MEDIUM); lista administrada `PROFANITY`; palabras en español de México (`pendejo`, `chingar`, `culero`, `cabron`, `puta`, `mierda`, `verga`, `marica`, `pinche`, entre otras); mensajes de bloqueo en español.
 - `aws_bedrock_guardrail_version.text_moderation`.
