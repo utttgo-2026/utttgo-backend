@@ -13,4 +13,9 @@ public sealed class NotificationDocument
     public Dictionary<string, string> Data { get; set; } = [];
     public DateTime CreatedAt { get; set; }
     public DateTime? ReadAt { get; set; }
+
+    // Inbox idempotency key: the outbox IdempotencyKey of the order event. Unique per user.
+    public string? EventId { get; set; }
+    public string? OrderId { get; set; }
+    public string? OrderStatus { get; set; }
 }

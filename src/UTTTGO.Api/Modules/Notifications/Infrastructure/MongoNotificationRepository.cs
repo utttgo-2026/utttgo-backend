@@ -50,7 +50,24 @@ public sealed class MongoNotificationRepository(MongoStore store) : INotificatio
         return existing is null ? null : ToRecord(existing);
     }
 
+    public Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken) =>
+        Collection.CountDocumentsAsync(UnreadFor(userId), cancellationToken: cancellationToken);
+
+    public async Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken)
+    {
+        var result = await Collection.UpdateManyAsync(UnreadFor(userId),
+            Builders<NotificationDocument>.Update.Set(notification => notification.ReadAt, DateTime.UtcNow),
+            cancellationToken: cancellationToken);
+        return result.ModifiedCount;
+    }
+
+    private static FilterDefinition<NotificationDocument> UnreadFor(string userId) =>
+        Builders<NotificationDocument>.Filter.And(
+            Builders<NotificationDocument>.Filter.Eq(notification => notification.UserId, userId),
+            Builders<NotificationDocument>.Filter.Eq(notification => notification.ReadAt, null));
+
     private static NotificationRecord ToRecord(NotificationDocument notification) =>
         new(notification.Id.ToString(), notification.UserId, notification.EventType, notification.Title,
-            notification.Body, notification.Data, notification.CreatedAt, notification.ReadAt);
+            notification.Body, notification.Data, notification.CreatedAt, notification.ReadAt,
+            notification.EventId, notification.OrderId, notification.OrderStatus);
 }

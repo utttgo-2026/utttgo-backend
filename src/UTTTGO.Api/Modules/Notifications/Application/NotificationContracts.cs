@@ -49,8 +49,10 @@ public sealed class NotificationOptions
 public sealed record NotificationsQuery(int Page, int PageSize, bool? Unread);
 public sealed record MarkNotificationReadRequest(string NotificationId);
 
+// EventId, OrderId and OrderStatus are null for notifications created before the inbox existed.
 public sealed record NotificationRecord(string Id, string UserId, string EventType, string Title, string Body,
-    IReadOnlyDictionary<string, string> Data, DateTime CreatedAt, DateTime? ReadAt);
+    IReadOnlyDictionary<string, string> Data, DateTime CreatedAt, DateTime? ReadAt,
+    string? EventId = null, string? OrderId = null, string? OrderStatus = null);
 
 public sealed record NotificationPage(IReadOnlyList<NotificationRecord> Items, long TotalCount);
 
@@ -60,6 +62,8 @@ public interface INotificationRepository
         CancellationToken cancellationToken);
     Task<NotificationRecord?> MarkReadAsync(string notificationId, string userId,
         CancellationToken cancellationToken);
+    Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken);
+    Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken);
 }
 
 public interface INotificationReadRateLimitGate

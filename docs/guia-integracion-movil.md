@@ -642,6 +642,74 @@ La respuesta contiene `id`, `authorId`, `content` y `createdAt`. El contenido se
 
 La retención se implementa con el índice TTL `createdAt_ttl_3d` de MongoDB sobre `orderMessages.createdAt` (`expireAfterSeconds=259200`), no sobre `completedAt`: el historial se elimina aproximadamente tres días después de cada mensaje y MongoDB ejecuta la purga con su monitor TTL (~60 s). SignalR, notificaciones push y la verificación física de la purga en un entorno controlado quedan fuera de esta entrega.
 
+## 5.10 Bandeja de notificaciones (API-035, API-036 y rutas de bandeja)
+
+> Estado: API-035 y API-036 aprobadas. La persistencia de avisos, `GET /unread-count` y `POST /read-all`, y los campos nuevos de la respuesta quedan **pendientes de aprobación del propietario** (ver `specs/bloque-2-funcionalidades/notifications-inbox/spec.md`).
+
+El comprador recibe un aviso en su bandeja cuando el vendedor cambia el pedido a `Accepted`, `InPreparation` o `Ready`. El aviso se guarda **aunque no haya token FCM o falle la push**; la push es un canal aparte.
+
+### Endpoints
+
+| Método y ruta | Uso | Éxito |
+|---|---|---|
+| `GET /api/v1/notifications?page=1&pageSize=20&unread=true` | Historial paginado, orden `createdAt` descendente | `200` |
+| `PATCH /api/v1/notifications/{notificationId}/read` | Marca una notificación como leída (idempotente) | `200` |
+| `GET /api/v1/notifications/unread-count` | Contador de no leídas | `200` |
+| `POST /api/v1/notifications/read-all` | Marca todas las no leídas del usuario | `200` |
+
+Todos requieren Bearer válido de una cuenta `Active`.
+
+### Forma de una notificación
+
+```json
+{
+  "notificationId": "665f1d408b3f2a0012ab34ce",
+  "eventType": "order.ready",
+  "title": "Pedido listo",
+  "body": "Tu pedido está listo para recoger.",
+  "data": { "eventType": "order.status.changed", "orderId": "order-1", "status": "Ready", "eventId": "order.status.changed:order-1:Ready" },
+  "eventId": "order.status.changed:order-1:Ready",
+  "orderId": "order-1",
+  "orderStatus": "Ready",
+  "createdAt": "2026-12-09T12:00:00Z",
+  "readAt": null,
+  "isRead": false
+}
+```
+
+- `eventType` toma `order.accepted`, `order.in_preparation` u `order.ready`. `body` es el mensaje visible.
+- `notificationId` es el identificador para `PATCH .../read`.
+- `isRead` es `true` cuando `readAt` tiene valor. Las notificaciones anteriores a esta entrega pueden tener `eventId`, `orderId` y `orderStatus` en `null`.
+
+### Listado y contador
+
+`GET /api/v1/notifications` devuelve además `unreadCount` (no leídas del usuario, sin importar el filtro `unread`):
+
+```json
+{ "items": [], "page": 1, "pageSize": 20, "totalCount": 0, "unreadCount": 0 }
+```
+
+- `GET /api/v1/notifications/unread-count` → `{ "unreadCount": 3 }`.
+- `POST /api/v1/notifications/read-all` → `{ "updatedCount": 3, "unreadCount": 0 }`. Solo afecta notificaciones del usuario autenticado.
+
+### Errores
+
+| HTTP | Código | Cuándo |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | Parámetros de paginación inválidos o `notificationId` malformado |
+| `401` | `UNAUTHORIZED` | Sin Bearer válido |
+| `403` | `ACCOUNT_NOT_ACTIVE` | Cuenta no activa |
+| `404` | `NOTIFICATION_NOT_FOUND` | El aviso no existe **o pertenece a otro usuario** (misma respuesta en ambos casos) |
+| `429` | `RATE_LIMITED` | Límite de consultas de bandeja alcanzado |
+| `503` | `NOTIFICATION_UNAVAILABLE` | Dependencia no disponible; el límite de tasa es fail-closed |
+
+### Reglas para la app móvil
+
+- Muestra el contador con `unreadCount` del listado o con `GET .../unread-count`; no lo calcules en el cliente.
+- Un aviso no leído pasa a leído con `PATCH .../read`; reintentar la misma llamada no falla.
+- La bandeja solo guarda `Accepted`, `InPreparation` y `Ready`. Otros cambios de estado (`Delivered`, `Rejected`, `CancelledByBuyer`), los avisos de pedido creado y los de vendedor no aparecen aquí.
+- No hay purga automática del historial en esta entrega; la retención queda pendiente de decisión.
+
 ## 7. Reseñas (API-030 y API-031)
 
 ### 6.1 Crear reseña

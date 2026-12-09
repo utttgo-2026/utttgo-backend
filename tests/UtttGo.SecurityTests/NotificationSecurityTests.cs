@@ -35,6 +35,24 @@ public sealed class NotificationSecurityTests
     }
 
     [Fact]
+    public async Task UnreadCountRequiresBearerAuthentication()
+    {
+        using var factory = NotificationFactory();
+        using var response = await factory.CreateClient().GetAsync("/api/v1/notifications/unread-count");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task MarkAllReadRequiresBearerAuthentication()
+    {
+        using var factory = NotificationFactory();
+        using var response = await factory.CreateClient().PostAsync("/api/v1/notifications/read-all", null);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
     public async Task ListingNotificationsRequiresBearerAuthentication()
     {
         using var factory = NotificationFactory();
@@ -89,5 +107,11 @@ public sealed class NotificationSecurityTests
 
         public Task<NotificationRecord?> MarkReadAsync(string notificationId, string userId,
             CancellationToken cancellationToken) => Task.FromResult<NotificationRecord?>(null);
+
+        public Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult(0L);
+
+        public Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult(0L);
     }
 }

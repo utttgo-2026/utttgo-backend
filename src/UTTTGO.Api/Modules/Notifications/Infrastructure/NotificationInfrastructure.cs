@@ -105,10 +105,30 @@ public sealed class NotificationMongoIndexes(MongoStore store, IOptions<MongoOpt
                 cancellationToken: ct);
 
             var notifications = store.Database.GetCollection<NotificationDocument>("notifications");
-            await notifications.Indexes.CreateOneAsync(new CreateIndexModel<NotificationDocument>(
-                Builders<NotificationDocument>.IndexKeys.Ascending(notification => notification.UserId)
-                    .Descending(notification => notification.CreatedAt),
-                new CreateIndexOptions { Name = "userId_createdAt_desc" }), cancellationToken: ct);
+            var notificationKeys = Builders<NotificationDocument>.IndexKeys;
+            await notifications.Indexes.CreateManyAsync(
+            [
+                new CreateIndexModel<NotificationDocument>(
+                    notificationKeys.Ascending(notification => notification.UserId)
+                        .Descending(notification => notification.CreatedAt),
+                    new CreateIndexOptions { Name = "userId_createdAt_desc" }),
+                // Inbox deduplication: one entry per user and outbox event. Partial, so legacy documents
+                // without eventId are not constrained.
+                new CreateIndexModel<NotificationDocument>(
+                    notificationKeys.Ascending(notification => notification.UserId)
+                        .Ascending(notification => notification.EventId),
+                    new CreateIndexOptions<NotificationDocument>
+                    {
+                        Name = "userId_eventId_unique",
+                        Unique = true,
+                        PartialFilterExpression = Builders<NotificationDocument>.Filter.Exists(notification => notification.EventId)
+                    }),
+                // Unread count and mark-all-read filter by owner and readAt == null.
+                new CreateIndexModel<NotificationDocument>(
+                    notificationKeys.Ascending(notification => notification.UserId)
+                        .Ascending(notification => notification.ReadAt),
+                    new CreateIndexOptions { Name = "userId_readAt" })
+            ], ct);
         }
         catch (Exception ex)
         {
@@ -124,6 +144,7 @@ public sealed class NotificationOutboxDispatcher(MongoStore store, IDeviceTokenS
 {
     private static readonly TimeSpan LeaseDuration = TimeSpan.FromSeconds(30);
     private readonly string workerId = Guid.NewGuid().ToString("N");
+    private readonly MongoNotificationInbox inbox = new(store);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -140,6 +161,23 @@ public sealed class NotificationOutboxDispatcher(MongoStore store, IDeviceTokenS
         {
             var item = await ClaimAsync(collection, ct);
             if (item is null) break;
+
+            // The inbox is written before any FCM work, so history survives FCM failures and users
+            // without device tokens. A failed write is retried like a transient push failure.
+            var inboxEntry = OrderNotificationInbox.TryCreate(item, DateTime.UtcNow);
+            if (inboxEntry is not null)
+            {
+                try
+                {
+                    await inbox.SaveAsync(inboxEntry, ct);
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    logger.LogWarning("Notification inbox write failed; the outbox item will be retried.");
+                    await ScheduleRetryAsync(collection, item, RetryDelayFor(item.Attempts), ct);
+                    continue;
+                }
+            }
 
             var devices = await tokens.FindActiveAsync(item.RecipientUserId, ct);
             if (devices.Count == 0)
@@ -181,10 +219,12 @@ public sealed class NotificationOutboxDispatcher(MongoStore store, IDeviceTokenS
                 continue;
             }
 
-            var delay = item.Attempts switch { 1 => TimeSpan.FromSeconds(1), 2 => TimeSpan.FromSeconds(5), _ => TimeSpan.FromSeconds(30) };
-            await ScheduleRetryAsync(collection, item, delay, ct);
+            await ScheduleRetryAsync(collection, item, RetryDelayFor(item.Attempts), ct);
         }
     }
+
+    private static TimeSpan RetryDelayFor(int attempts) =>
+        attempts switch { 1 => TimeSpan.FromSeconds(1), 2 => TimeSpan.FromSeconds(5), _ => TimeSpan.FromSeconds(30) };
 
     private static string BodyFor(NotificationOutboxDocument item) =>
         item.EventType == "order.created"

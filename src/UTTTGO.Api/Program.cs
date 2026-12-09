@@ -369,6 +369,8 @@ builder.Services.AddScoped<IValidator<RegisterDeviceTokenRequest>, RegisterDevic
 builder.Services.AddSingleton<INotificationRepository, MongoNotificationRepository>();
 builder.Services.AddScoped<IListNotificationsService, ListNotificationsService>();
 builder.Services.AddScoped<IMarkNotificationReadService, MarkNotificationReadService>();
+builder.Services.AddScoped<IUnreadNotificationCountService, UnreadNotificationCountService>();
+builder.Services.AddScoped<IMarkAllNotificationsReadService, MarkAllNotificationsReadService>();
 builder.Services.AddScoped<IValidator<NotificationsQuery>, NotificationsQueryValidator>();
 builder.Services.AddScoped<IValidator<MarkNotificationReadRequest>, MarkNotificationReadRequestValidator>();
 builder.Services.AddSingleton<IFavoriteRepository, MongoFavoriteRepository>();
