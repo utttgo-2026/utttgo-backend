@@ -1,4 +1,5 @@
 using System.Net;
+using UTTTGO.Api.Shared.Moderation;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -303,12 +304,13 @@ public sealed class CatalogEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 
-    private static StringContent JsonContent(string json) =>
+    internal static StringContent JsonContent(string json) =>
         new(json, Encoding.UTF8, "application/json");
 
-    private static WebApplicationFactory<Program> Factory(CatalogProductRepository? products = null,
+    internal static WebApplicationFactory<Program> Factory(CatalogProductRepository? products = null,
         CatalogCategoryRepository? categories = null, CatalogRateLimitGate? gate = null,
-        AuthenticatedLocalProfileOutcome outcome = AuthenticatedLocalProfileOutcome.Success) =>
+        AuthenticatedLocalProfileOutcome outcome = AuthenticatedLocalProfileOutcome.Success,
+        GuardrailStub? guardrail = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<ICatalogRateLimitGate>();
@@ -316,6 +318,8 @@ public sealed class CatalogEndpointTests
             services.RemoveAll<ICategoryRepository>();
             services.RemoveAll<IProductRatingsReader>();
             services.RemoveAll<ISellerDisplayNames>();
+            services.RemoveAll<IGuardrailClient>();
+            services.AddSingleton<IGuardrailClient>(guardrail ?? new GuardrailStub());
             services.RemoveAll<IAuthenticatedLocalProfileReader>();
             services.AddSingleton<ICatalogRateLimitGate>(gate ?? new CatalogRateLimitGate());
             services.AddSingleton<IProductRepository>(products ?? SeededProducts());

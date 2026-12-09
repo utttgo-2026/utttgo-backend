@@ -614,3 +614,36 @@ pendiente del cliente.
 - **Contrato ampliado:** `unreadCount` en el listado; `eventId`, `orderId`, `orderStatus`, `isRead` en cada aviso. Campos existentes sin cambio.
 - **Pendiente:** retención del historial (sin TTL), avisos de `Delivered`, aprobación de la ficha.
 - **Error a evitar:** Orders no debe escribir en `notifications`; la persistencia vive en el dispatcher de Notifications.
+
+## Moderación de texto con Amazon Bedrock Guardrails (2026-12-09)
+
+- **Qué:** antes de guardar o devolver, se revisan `name`, `description` e `ingredients[i]` de productos; `storeName` y `description` de vendedores; entrada y salida de `generate-description`. Un `ApplyGuardrail` por campo y variante (original y normalizada).
+- **Por qué normalizar:** el guardrail evalúa el texto tal como llega; el leetspeak y los separadores (`p3nd3j0`, `p.e.n.d.e.j.o`) lo evadían. La variante normalizada amplía la detección sin alterar lo guardado.
+- **Fail-closed:** timeout, error de AWS o `BEDROCK_GUARDRAIL_ID` vacío → `503 TEXT_MODERATION_UNAVAILABLE`. Nada se publica sin revisar.
+- **Contrato:** `422 CONTENT_MODERATION_REJECTED` con `rejectedFields` (siempre presente en esos 422, `[]` si no es rechazo de texto). Se unificó el 422 de producto en `ContentModerationError`; el snapshot OpenAPI y la prueba de contrato se actualizaron a propósito.
+- **Terraform:** `aws_bedrock_guardrail`, `aws_bedrock_guardrail_version` e IAM `bedrock:ApplyGuardrail` sobre el **ARN exacto** del guardrail (más restrictivo que `guardrail/*`). Validado con `fmt` y `validate`; **no aplicado**.
+- **Pendiente del propietario:** `terraform apply`, revisar la lista de palabras y los niveles de filtro, y fijar `BEDROCK_GUARDRAIL_VERSION` a una versión publicada. Sin `BEDROCK_GUARDRAIL_ID` en el servidor, publicar productos y perfiles responde `503`.
+- **No verificado:** el comportamiento real del guardrail (filtros, lista, falsos positivos) no se ha probado contra AWS. Las pruebas usan un doble de `IGuardrailClient`.
+- **Hallazgo previo, no corregido aquí:** `docker-compose.yml` no pasaba `BEDROCK_MODEL_ID` al contenedor. Las variables `BEDROCK_GUARDRAIL_*` sí se pasan ahora.
+
+## Guardrail de moderación desplegado (2026-12-09)
+
+- **Creado en AWS (us-east-2):** guardrail `utttgo-text-moderation`, id `7crt5ebh3bds`, versión publicada `1`. Permiso `catalog-bedrock-text-moderation` sobre el ARN exacto del guardrail, en `utttgo-dev-ec2-role`.
+- **Apply acotado con `-target`:** solo los 3 recursos del guardrail y su permiso IAM. El plan completo también proponía crear OIDC de GitHub, SNS con suscripción de correo, alarmas CloudWatch y una política `catalog-bedrock-description` que ya existía en AWS. Nada de eso se aplicó; queda pendiente de aprobación explícita.
+- **Estado de Terraform:** el estado vive en el archivo local `infra/terraform/terraform.tfstate` (serial actualizado). No hay bucket de estado remoto ni tabla de locks en la cuenta; `backend "s3" {}` nunca se migró. Un `plan` completo sin `-target` no es seguro hasta reconciliar estado y cuenta.
+- **Hallazgo:** el guardrail no detecta leetspeak ni separadores (`p3nd3j0`, `P.E.N.D.E.J.O` → `NONE`). La detección depende de la variante normalizada que envía la app (`pendejo` → `GUARDRAIL_INTERVENED`).
+- **Comida mexicana probada con ApplyGuardrail:** pollo, huevos, chile, chorizo, tacos de lengua y tacos de pastor con piña → `NONE`.
+- **EC2:** `BEDROCK_GUARDRAIL_ID`, `BEDROCK_GUARDRAIL_VERSION` y `BEDROCK_GUARDRAIL_TIMEOUT_SECONDS` escritas en `/opt/utttgo/.env` vía SSM. Las imágenes actuales no leen estas variables; hacen falta la imagen nueva y un `docker compose up` del despliegue.
+- **Observación:** `/opt/utttgo/.env` tiene modo `664` (legible por grupo). Conviene restringirlo a `600`.
+
+## Resto del plan Terraform aplicado (2026-12-09)
+
+- **Creado:** OIDC de GitHub (`token.actions.githubusercontent.com`), rol `utttgo-dev-github-actions-oidc` con su política, tópico SNS `utttgo-dev-alerts`, 6 alarmas CloudWatch, 4 filtros de métrica.
+- **Actualizado:** documento SSM `utttgo-dev-deploy` (versión 10) alineado con `infra/ssm/deploy.sh` del repo, incluida la lógica de credenciales Firebase que antes no estaba en la cuenta.
+- **Política `catalog-bedrock-description`:** ahora limitada a los ARN exactos de Nova Lite (antes comodines). Se aplicó la definición del repo.
+- **Pendiente:** la suscripción por correo del tópico (`aws_sns_topic_subscription.alert_email`) no se creó porque falta el correo de alertas. Sin ella las alarmas no notifican a nadie.
+- **Estado:** `infra/terraform/terraform.tfstate` local, serial 89. Sigue siendo la única fuente de estado; no hay backend remoto.
+
+## Suscripción de alertas creada (2026-12-09)
+
+- Suscripción de correo al tópico `utttgo-dev-alerts` creada con el buzón de `budget_alert_email`. Estado: **Confirmed** (verificado en AWS el 2026-12-09; ARN de suscripción definitivo).

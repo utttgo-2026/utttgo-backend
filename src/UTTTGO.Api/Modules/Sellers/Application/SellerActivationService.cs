@@ -1,3 +1,4 @@
+using UTTTGO.Api.Shared.Moderation;
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Sellers.Contracts;
 
@@ -18,14 +19,17 @@ public enum SellerActivationOutcome
     AccountNotActive,
     Conflict,
     RateLimited,
+    ContentRejected,
+    ModerationUnavailable,
     Unavailable
 }
 
 public sealed record SellerActivationResult(SellerActivationOutcome Outcome,
-    SellerOwnProfileResponse? Response = null);
+    SellerOwnProfileResponse? Response = null, IReadOnlyList<RejectedTextField>? RejectedFields = null);
 
 public sealed class SellerActivationService(IAuthenticatedLocalProfileReader profiles,
-    ISellerProfileWriter sellers, ISellerRolePromotion promotion, ISellerRateLimitGate rateLimit)
+    ISellerProfileWriter sellers, ISellerRolePromotion promotion, ISellerRateLimitGate rateLimit,
+    ITextModerationService moderation)
     : ISellerActivationService
 {
     public async Task<SellerActivationResult> ActivateAsync(string token, SellerActivationRequest request,
@@ -51,6 +55,13 @@ public sealed class SellerActivationService(IAuthenticatedLocalProfileReader pro
             var storeName = request.StoreName!.Trim();
             var description = request.Description!.Trim();
             var phone = request.Phone!.Trim();
+
+            var moderated = await moderation.ModerateAsync(SellerModerationInputs.From(storeName, description),
+                GuardrailSource.Input, cancellationToken);
+            if (moderated.Outcome == TextModerationOutcome.Unavailable)
+                return new(SellerActivationOutcome.ModerationUnavailable);
+            if (moderated.Outcome == TextModerationOutcome.Rejected)
+                return new(SellerActivationOutcome.ContentRejected, RejectedFields: moderated.RejectedFields);
 
             var existing = await sellers.FindByOwnerAsync(profile.Id, cancellationToken);
             if (existing is not null && existing.Status is "Suspended" or "Deleted" or "Inactive")

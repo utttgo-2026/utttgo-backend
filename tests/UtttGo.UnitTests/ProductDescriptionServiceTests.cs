@@ -112,7 +112,7 @@ public sealed class ProductDescriptionServiceTests
     private static GenerateProductDescriptionService Service(AuthenticatedProfileDouble profiles,
         IProductDescriptionRateLimitGate? rateLimit = null, IProductDescriptionGenerator? generator = null) =>
         new(profiles, rateLimit ?? new DescriptionRateLimitDouble(),
-            generator ?? new DescriptionGeneratorDouble());
+            generator ?? new DescriptionGeneratorDouble(), new ApprovingTextModeration());
 
     private sealed class DescriptionRateLimitDouble : IProductDescriptionRateLimitGate
     {

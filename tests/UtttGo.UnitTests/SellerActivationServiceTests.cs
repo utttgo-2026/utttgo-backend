@@ -183,5 +183,5 @@ public sealed class SellerActivationServiceTests
         SellerRolePromotionDouble promotion, AuthenticatedProfileDouble? reader = null,
         SellerRateLimitDouble? limit = null) =>
         new(reader ?? new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() }, writer, promotion,
-            limit ?? new SellerRateLimitDouble());
+            limit ?? new SellerRateLimitDouble(), new ApprovingTextModeration());
 }

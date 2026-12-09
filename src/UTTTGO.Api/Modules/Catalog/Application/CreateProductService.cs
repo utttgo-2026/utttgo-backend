@@ -2,6 +2,7 @@ using UTTTGO.Api.Modules.Catalog.Contracts;
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Sellers.Application;
 using UTTTGO.Api.Modules.Media.Application;
+using UTTTGO.Api.Shared.Moderation;
 
 namespace UTTTGO.Api.Modules.Catalog.Application;
 
@@ -22,14 +23,18 @@ public enum CreateProductOutcome
     ImageNotApproved,
     MediaPromotionFailed,
     RateLimited,
+    ContentRejected,
+    ModerationUnavailable,
     Unavailable
 }
 
-public sealed record CreateProductResult(CreateProductOutcome Outcome, ProductResponse? Response = null);
+public sealed record CreateProductResult(CreateProductOutcome Outcome, ProductResponse? Response = null,
+    IReadOnlyList<RejectedTextField>? RejectedFields = null);
 
 public sealed class CreateProductService(IAuthenticatedLocalProfileReader profiles,
     ICatalogRateLimitGate rateLimit, ICategoryRepository categories, IProductRepository products,
-    ISellerDisplayNames sellers, IProductMediaAccess? media = null, ICatalogCache? cache = null) : ICreateProductService
+    ISellerDisplayNames sellers, ITextModerationService moderation,
+    IProductMediaAccess? media = null, ICatalogCache? cache = null) : ICreateProductService
 {
     public async Task<CreateProductResult> CreateAsync(string token, CreateProductRequest request,
         CancellationToken cancellationToken)
@@ -52,6 +57,13 @@ public sealed class CreateProductService(IAuthenticatedLocalProfileReader profil
 
             if (!await rateLimit.IsAllowedForWriteAsync(profile.SellerId, cancellationToken))
                 return new(CreateProductOutcome.RateLimited);
+
+            var moderated = await moderation.ModerateAsync(ProductModerationInputs.From(request.Name,
+                request.Description, request.Ingredients), GuardrailSource.Input, cancellationToken);
+            if (moderated.Outcome == TextModerationOutcome.Unavailable)
+                return new(CreateProductOutcome.ModerationUnavailable);
+            if (moderated.Outcome == TextModerationOutcome.Rejected)
+                return new(CreateProductOutcome.ContentRejected, RejectedFields: moderated.RejectedFields);
 
             // Client-provided permanent URLs are never accepted; only approved Media references.
             if (!string.IsNullOrWhiteSpace(request.ImageUrl))

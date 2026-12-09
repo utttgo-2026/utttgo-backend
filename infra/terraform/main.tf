@@ -228,6 +228,122 @@ resource "aws_iam_role_policy" "bedrock_product_description" {
   })
 }
 
+
+# -----------------------------------------------------------------------------
+# Text moderation (Amazon Bedrock Guardrails, ApplyGuardrail).
+# Checks product names, descriptions, ingredients, store profile text and the
+# AI-generated suggestion before they are stored or returned. Credentials come
+# from the instance profile. The word list is a starting point for owner review;
+# the managed PROFANITY list is English-focused, so the Spanish terms below
+# carry the Mexican Spanish coverage. Food names such as pollo, huevos, chile,
+# chorizo and tacos de lengua must never be listed here.
+# -----------------------------------------------------------------------------
+resource "aws_bedrock_guardrail" "text_moderation" {
+  name                      = "utttgo-text-moderation"
+  description               = "Moderación de texto del catálogo, establecimientos y descripciones con IA."
+  blocked_input_messaging   = "El contenido no cumple las normas de la comunidad. Revisa el texto e intenta de nuevo."
+  blocked_outputs_messaging = "La descripción sugerida no se puede usar. Escribe la tuya manualmente."
+
+  content_policy_config {
+    filters_config {
+      type            = "HATE"
+      input_strength  = "HIGH"
+      output_strength = "HIGH"
+    }
+    filters_config {
+      type            = "INSULTS"
+      input_strength  = "MEDIUM"
+      output_strength = "MEDIUM"
+    }
+    filters_config {
+      type            = "SEXUAL"
+      input_strength  = "HIGH"
+      output_strength = "HIGH"
+    }
+    filters_config {
+      type            = "VIOLENCE"
+      input_strength  = "MEDIUM"
+      output_strength = "MEDIUM"
+    }
+  }
+
+  word_policy_config {
+    managed_word_lists_config {
+      type = "PROFANITY"
+    }
+
+    words_config {
+      text = "pendejo"
+    }
+    words_config {
+      text = "pendeja"
+    }
+    words_config {
+      text = "chingar"
+    }
+    words_config {
+      text = "chingada"
+    }
+    words_config {
+      text = "culero"
+    }
+    words_config {
+      text = "cabron"
+    }
+    words_config {
+      text = "puta"
+    }
+    words_config {
+      text = "puto"
+    }
+    words_config {
+      text = "mierda"
+    }
+    words_config {
+      text = "verga"
+    }
+    words_config {
+      text = "marica"
+    }
+    words_config {
+      text = "pinche"
+    }
+  }
+}
+
+resource "aws_bedrock_guardrail_version" "text_moderation" {
+  guardrail_arn = aws_bedrock_guardrail.text_moderation.guardrail_arn
+  description   = "Versión publicada para la API de UTTT-Go."
+}
+
+# Only ApplyGuardrail on this exact guardrail. Pin the version through
+# BEDROCK_GUARDRAIL_VERSION; DRAFT is for local testing only.
+resource "aws_iam_role_policy" "bedrock_text_moderation" {
+  name = "catalog-bedrock-text-moderation"
+  role = aws_iam_role.ec2.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["bedrock:ApplyGuardrail"]
+        Resource = [aws_bedrock_guardrail.text_moderation.guardrail_arn]
+      }
+    ]
+  })
+}
+
+output "text_moderation_guardrail_id" {
+  description = "Identificador del guardrail para BEDROCK_GUARDRAIL_ID."
+  value       = aws_bedrock_guardrail.text_moderation.guardrail_id
+}
+
+output "text_moderation_guardrail_version" {
+  description = "Versión publicada del guardrail para BEDROCK_GUARDRAIL_VERSION."
+  value       = aws_bedrock_guardrail_version.text_moderation.version
+}
+
 # -----------------------------------------------------------------------------
 # GitHub Actions OIDC deployment role.
 # The legacy IAM user below remains managed until OIDC is validated in

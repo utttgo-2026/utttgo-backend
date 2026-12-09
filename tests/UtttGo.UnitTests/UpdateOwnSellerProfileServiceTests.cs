@@ -113,5 +113,5 @@ public sealed class UpdateOwnSellerProfileServiceTests
         new(reader ?? new AuthenticatedProfileDouble
         {
             Profile = SellerFixtures.Buyer(withSellerRole: true, sellerId: SellerFixtures.SellerId)
-        }, writer, limit ?? new SellerRateLimitDouble());
+        }, writer, limit ?? new SellerRateLimitDouble(), new ApprovingTextModeration());
 }

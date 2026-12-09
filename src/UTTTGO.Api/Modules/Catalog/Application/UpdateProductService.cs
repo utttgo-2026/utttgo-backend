@@ -1,6 +1,7 @@
 using UTTTGO.Api.Modules.Catalog.Contracts;
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Media.Application;
+using UTTTGO.Api.Shared.Moderation;
 
 namespace UTTTGO.Api.Modules.Catalog.Application;
 
@@ -20,14 +21,17 @@ public enum UpdateProductOutcome
     Conflict,
     ImageNotApproved,
     RateLimited,
+    ContentRejected,
+    ModerationUnavailable,
     Unavailable
 }
 
-public sealed record UpdateProductResult(UpdateProductOutcome Outcome, ProductResponse? Response = null);
+public sealed record UpdateProductResult(UpdateProductOutcome Outcome, ProductResponse? Response = null,
+    IReadOnlyList<RejectedTextField>? RejectedFields = null);
 
 public sealed class UpdateProductService(IAuthenticatedLocalProfileReader profiles,
     ICatalogRateLimitGate rateLimit, IProductRepository products, ICategoryRepository categories,
-    IProductMediaAccess? media = null, ICatalogCache? cache = null)
+    ITextModerationService moderation, IProductMediaAccess? media = null, ICatalogCache? cache = null)
     : IUpdateProductService
 {
     public async Task<UpdateProductResult> UpdateAsync(string token, string productId,
@@ -57,6 +61,17 @@ public sealed class UpdateProductService(IAuthenticatedLocalProfileReader profil
             if (current is null || current.SellerId != profile.SellerId ||
                 current.Status == ProductAvailability.Deleted)
                 return new(UpdateProductOutcome.NotFound);
+
+            // Only fields present in the PATCH are evaluated; omitted fields keep their approved text.
+            var moderated = await moderation.ModerateAsync(ProductModerationInputs.From(
+                request.HasName ? request.Name : null,
+                request.HasDescription ? request.Description : null,
+                request.HasIngredients ? request.Ingredients : null), GuardrailSource.Input, cancellationToken);
+            if (moderated.Outcome == TextModerationOutcome.Unavailable)
+                return new(UpdateProductOutcome.ModerationUnavailable);
+            if (moderated.Outcome == TextModerationOutcome.Rejected)
+                return new(UpdateProductOutcome.ContentRejected, RejectedFields: moderated.RejectedFields);
+
             if (request.HasMediaAssetId && request.MediaAssetId is { } assetId)
             {
                 if (media is null || !await media.IsApprovedForOwnerAsync(assetId, profile.Id, cancellationToken) ||

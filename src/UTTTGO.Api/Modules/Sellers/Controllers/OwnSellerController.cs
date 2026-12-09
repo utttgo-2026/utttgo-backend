@@ -5,6 +5,7 @@ using UTTTGO.Api.Modules.Sellers.Application;
 using UTTTGO.Api.Modules.Sellers.Contracts;
 using UTTTGO.Api.Modules.Sellers.Validators;
 using UTTTGO.Api.Shared.Contracts;
+using UTTTGO.Api.Shared.Moderation;
 
 namespace UTTTGO.Api.Modules.Sellers.Controllers;
 
@@ -16,6 +17,7 @@ public sealed class OwnSellerController(ISellerActivationService activation,
     : ControllerBase
 {
     [HttpPost("activation-requests")]
+    [ProducesResponseType(typeof(ContentModerationError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(SellerOwnProfileResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(SellerOwnProfileResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
@@ -49,6 +51,11 @@ public sealed class OwnSellerController(ISellerActivationService activation,
                 "SELLER_ACCOUNT_NOT_ACTIVE", "Cuenta no activa.")),
             SellerActivationOutcome.Conflict => Conflict(ApiError.Create(HttpContext, 409,
                 "SELLER_STATE_CONFLICT", "El perfil de vendedor no puede activarse en este estado.")),
+            SellerActivationOutcome.ContentRejected => StatusCode(422,
+                ContentModerationError.Rejected(HttpContext, result.RejectedFields ?? Array.Empty<RejectedTextField>())),
+            SellerActivationOutcome.ModerationUnavailable => StatusCode(503, ApiError.Create(HttpContext, 503,
+                ContentModerationError.UnavailableCode,
+                "No pudimos revisar el contenido en este momento. Intenta de nuevo en unos minutos.")),
             SellerActivationOutcome.RateLimited => StatusCode(429,
                 ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
             _ => StatusCode(503,
@@ -84,6 +91,7 @@ public sealed class OwnSellerController(ISellerActivationService activation,
     }
 
     [HttpPatch("me")]
+    [ProducesResponseType(typeof(ContentModerationError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(SellerOwnProfileResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -111,6 +119,11 @@ public sealed class OwnSellerController(ISellerActivationService activation,
                 "SELLER_PROFILE_NOT_FOUND", "Perfil de vendedor no disponible.")),
             UpdateOwnSellerProfileOutcome.Conflict => Conflict(ApiError.Create(HttpContext, 409,
                 "SELLER_CONFLICT", "El perfil cambió; vuelve a intentarlo.")),
+            UpdateOwnSellerProfileOutcome.ContentRejected => StatusCode(422,
+                ContentModerationError.Rejected(HttpContext, result.RejectedFields ?? Array.Empty<RejectedTextField>())),
+            UpdateOwnSellerProfileOutcome.ModerationUnavailable => StatusCode(503, ApiError.Create(HttpContext, 503,
+                ContentModerationError.UnavailableCode,
+                "No pudimos revisar el contenido en este momento. Intenta de nuevo en unos minutos.")),
             UpdateOwnSellerProfileOutcome.RateLimited => StatusCode(429,
                 ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
             _ => StatusCode(503,
