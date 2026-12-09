@@ -653,3 +653,5 @@ pendiente del cliente.
 - PR #103 fusionado en `main` (commit `023efad`). Las notas anteriores de «no verificado» y «no desplegado» quedan superadas por esta entrada.
 - Producción: `/openapi/v1.json` incluye `ContentModerationError`; las dos réplicas tienen `BEDROCK_GUARDRAIL_ID=7crt5ebh3bds`, versión `1` y timeout `5`.
 - Sin token de vendedor no se ha ejecutado un rechazo real end-to-end en producción; las pruebas de rechazo siguen siendo de integración.
+- **Verificación en vivo (2026-12-09):** `generate-description` en producción con cuenta de vendedor del propietario. Aprobado (comida legítima) → `200` con `suggestedDescription`; rechazo por leetspeak en `ingredients[1]` → `422` `CONTENT_MODERATION_REJECTED` con `rejectedFields`; rechazo por separadores en `name` → `422` con `rejectedFields: [{"field":"name"}]`. No se probó el `503`. Nada se persistió.
+- **Incidente de credenciales (2026-12-09):** un token de sesión de otra cuenta se pegó en el chat durante la verificación. No se usó para pruebas; debe revocarse. Ninguna credencial quedó en el repositorio.

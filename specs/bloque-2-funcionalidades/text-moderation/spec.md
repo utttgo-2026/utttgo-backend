@@ -105,6 +105,19 @@ La operación no se realizó. El cliente debe conservar el formulario y reintent
 
 Las pruebas usan un guardrail de **doble** (`GuardrailStub`). **No prueban el comportamiento real de Amazon Bedrock Guardrails**: los filtros, la lista de palabras y los falsos positivos reales solo se verifican tras crear el guardrail y ejecutar una llamada `ApplyGuardrail` con credenciales de la cuenta.
 
+
+### Verificación en vivo en producción (2026-12-09)
+
+Ejecutada con una cuenta de vendedor del propietario contra `POST /api/v1/products/generate-description`. Ese endpoint no persiste nada, así que no hubo datos que limpiar.
+
+| Caso | Entrada | Resultado observado |
+|---|---|---|
+| Aprobado (comida legítima) | `name: "Tacos de lengua"`, `ingredients: ["Pollo","Huevos","Chile","Chorizo"]` | `200`, `suggestedDescription` generada, `model: us.amazon.nova-lite-v1:0` |
+| Rechazado (leetspeak en ingrediente) | `ingredients: ["Queso","p3nd3j0"]` | `422`, `code: CONTENT_MODERATION_REJECTED`, `rejectedFields: [{"field":"ingredients[1]"}]` |
+| Rechazado (separadores en nombre) | `name: "P.E.N.D.E.J.O"` | `422`, `code: CONTENT_MODERATION_REJECTED`, `rejectedFields: [{"field":"name"}]` |
+
+No se observó el `503 TEXT_MODERATION_UNAVAILABLE` en producción: solo se produce si el guardrail no responde, y no se provocó ese fallo. Su contrato se verifica con pruebas de integración.
+
 ## Preguntas abiertas para el propietario
 
 1. Aprobación de la ficha y de los cambios de contrato: resuelta.

@@ -411,6 +411,19 @@ Los ejemplos siguientes muestran la forma del contrato. Los filtros y la lista d
 - Si el servicio de moderación no está disponible, las rutas de la tabla responden `503 TEXT_MODERATION_UNAVAILABLE` (fallo cerrado).
 - El `correlationId` sirve para soporte; no lo muestres como error de usuario.
 
+
+### Verificación en vivo en producción (2026-12-09)
+
+Ejecutada con una cuenta de vendedor del propietario contra `POST /api/v1/products/generate-description`. Ese endpoint no persiste nada, así que no hubo datos que limpiar.
+
+| Caso | Entrada | Resultado observado |
+|---|---|---|
+| Aprobado (comida legítima) | `name: "Tacos de lengua"`, `ingredients: ["Pollo","Huevos","Chile","Chorizo"]` | `200`, `suggestedDescription` generada, `model: us.amazon.nova-lite-v1:0` |
+| Rechazado (leetspeak en ingrediente) | `ingredients: ["Queso","p3nd3j0"]` | `422`, `code: CONTENT_MODERATION_REJECTED`, `rejectedFields: [{"field":"ingredients[1]"}]` |
+| Rechazado (separadores en nombre) | `name: "P.E.N.D.E.J.O"` | `422`, `code: CONTENT_MODERATION_REJECTED`, `rejectedFields: [{"field":"name"}]` |
+
+No se observó el `503 TEXT_MODERATION_UNAVAILABLE` en producción: solo se produce si el guardrail no responde, y no se provocó ese fallo. Su contrato se verifica con pruebas de integración.
+
 ## 5. Pedidos (API-023 a API-029)
 
 Compra directa e individual: **no hay carrito** y **no hay pasarela de pago**. El único método de pago es `Cash` en el campus.
