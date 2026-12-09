@@ -635,3 +635,11 @@ pendiente del cliente.
 - **Comida mexicana probada con ApplyGuardrail:** pollo, huevos, chile, chorizo, tacos de lengua y tacos de pastor con piña → `NONE`.
 - **EC2:** `BEDROCK_GUARDRAIL_ID`, `BEDROCK_GUARDRAIL_VERSION` y `BEDROCK_GUARDRAIL_TIMEOUT_SECONDS` escritas en `/opt/utttgo/.env` vía SSM. Las imágenes actuales no leen estas variables; hacen falta la imagen nueva y un `docker compose up` del despliegue.
 - **Observación:** `/opt/utttgo/.env` tiene modo `664` (legible por grupo). Conviene restringirlo a `600`.
+
+## Resto del plan Terraform aplicado (2026-12-09)
+
+- **Creado:** OIDC de GitHub (`token.actions.githubusercontent.com`), rol `utttgo-dev-github-actions-oidc` con su política, tópico SNS `utttgo-dev-alerts`, 6 alarmas CloudWatch, 4 filtros de métrica.
+- **Actualizado:** documento SSM `utttgo-dev-deploy` (versión 10) alineado con `infra/ssm/deploy.sh` del repo, incluida la lógica de credenciales Firebase que antes no estaba en la cuenta.
+- **Política `catalog-bedrock-description`:** ahora limitada a los ARN exactos de Nova Lite (antes comodines). Se aplicó la definición del repo.
+- **Pendiente:** la suscripción por correo del tópico (`aws_sns_topic_subscription.alert_email`) no se creó porque falta el correo de alertas. Sin ella las alarmas no notifican a nadie.
+- **Estado:** `infra/terraform/terraform.tfstate` local, serial 89. Sigue siendo la única fuente de estado; no hay backend remoto.
