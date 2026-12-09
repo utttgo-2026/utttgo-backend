@@ -204,8 +204,10 @@ resource "aws_iam_role_policy" "rekognition_moderation" {
   })
 }
 
-# Product-description suggestions invoke only the configured Claude 3 Haiku model
-# from us-east-2. Credentials come from this instance profile, never from code.
+# Product-description suggestions invoke only the configured Amazon Nova Lite
+# cross-region profile (us.amazon.nova-lite-v1:0) from us-east-2. Amazon-native
+# models do not require a third-party use-case form. Credentials come from this
+# instance profile, never from code.
 resource "aws_iam_role_policy" "bedrock_product_description" {
   name = "catalog-bedrock-description"
   role = aws_iam_role.ec2.name
@@ -217,8 +219,9 @@ resource "aws_iam_role_policy" "bedrock_product_description" {
         Effect = "Allow"
         Action = ["bedrock:InvokeModel"]
         Resource = [
-          "arn:aws:bedrock:*::foundation-model/*",
-          "arn:aws:bedrock:*:*:inference-profile/*",
+          # Cross-region profiles route to foundation models in several regions.
+          "arn:aws:bedrock:*::foundation-model/amazon.nova-lite-v1:0",
+          "arn:aws:bedrock:*:*:inference-profile/us.amazon.nova-lite-v1:0",
         ]
       }
     ]

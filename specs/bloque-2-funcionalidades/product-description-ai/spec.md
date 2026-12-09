@@ -156,7 +156,7 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 ## Implementación (2026-12-08)
 
 - Contrato: `GenerateProductDescriptionRequest`/`GenerateProductDescriptionResponse`, validador FluentValidation y `GenerateProductDescriptionService` en `src/UTTTGO.Api/Modules/Catalog`.
-- Puerto `IProductDescriptionGenerator` y adaptador `BedrockProductDescriptionGenerator` con AWS SDK (`AWSSDK.BedrockRuntime` 4.1.0.1). Modelo por defecto `us.anthropic.claude-haiku-4-5-20251001-v1:0`, configurable con `BEDROCK_MODEL_ID`; región `AWS_REGION` (por defecto `us-east-2`).
+- Puerto `IProductDescriptionGenerator` y adaptador `BedrockProductDescriptionGenerator` con AWS SDK (`AWSSDK.BedrockRuntime` 4.1.0.1). Modelo por defecto `us.amazon.nova-lite-v1:0`, configurable con `BEDROCK_MODEL_ID`; región `AWS_REGION` (por defecto `us-east-2`).
 - Rate limit `ai-description` (10/60 s), timeout 8 s, salida saneada y acotada a 500 caracteres, sin persistencia y fail-safe a edición manual.
 - IAM: política `catalog-bedrock-description` con `bedrock:InvokeModel` sobre el perfil/modelo configurado en `infra/terraform/main.tf`; el cambio está codificado y su aplicación efectiva debe acreditarse con Terraform/AWS CLI.
 - Evidencia local: `dotnet build` Release con 0 errores; unitarias verdes; snapshot OpenAPI regenerado (solo se agrega la ruta y sus esquemas).
@@ -166,7 +166,7 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 
 1. Ruta final: `POST /api/v1/products/generate-description` (instrucción del propietario, 2026-12-08). No se asigna API-043.
 2. DTO y tono: `name`, `ingredients`, `categoryId`, `tone` (`neutral` por defecto); campos desconocidos rechazados.
-3. Modelo: Claude Haiku 4.5 `us.anthropic.claude-haiku-4-5-20251001-v1:0`, configurable por entorno; timeout 8 s; región `us-east-2`.
+3. Modelo: Amazon Nova Lite `us.amazon.nova-lite-v1:0`, configurable por entorno; timeout 8 s; región `us-east-2`.
 
 ## Decisiones pendientes
 
@@ -182,6 +182,7 @@ Todas las respuestas de error usan `{ correlationId, status, code, message }`.
 |---|---|---|---|
 | 2026-12-08 | Documental | Auditoría: no existía SDK de Bedrock, ruta, DTO, servicio ni prueba en `src/`; el `.csproj` solo referenciaba `AWSSDK.Rekognition` y `AWSSDK.S3` | Diseño aprobado, modelo elegido ni funcionamiento real |
 | 2026-12-08 | Local | `dotnet build` Release 0 errores; unitarias verdes; snapshot OpenAPI regenerado; endpoint, validador, servicio y adaptador Bedrock en `src/UTTTGO.Api/Modules/Catalog` | No acredita invocación real a AWS, IAM aplicado ni aprobación de moderación/feature flag |
+| 2026-12-08 | Local | Cambio de modelo a `us.amazon.nova-lite-v1:0` (Amazon Nova, esquema `messages-v1` de InvokeModel) porque Claude Haiku 4.5 en Bedrock devolvía `ResourceNotFoundException` por formulario de caso de uso de Anthropic no enviado. Contrato público sin cambios; unitarias 454/454 (incluye prueba del adaptador) y seguridad 232/232; `terraform validate` y `fmt -check` en verde | La política IAM con `us.amazon.nova-lite-v1:0` no está aplicada en AWS hasta que el propietario ejecute `terraform apply`; la invocación real no está verificada |
 
 ## Estado de aprobación
 

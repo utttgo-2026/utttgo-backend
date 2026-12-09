@@ -330,12 +330,12 @@ Respuesta `200`:
 ```json
 {
   "suggestedDescription": "Tacos de pastor con piña, cilantro y cebolla, preparados al momento.",
-  "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "model": "us.amazon.nova-lite-v1:0",
   "generatedAt": "2026-12-08T18:00:00Z"
 }
 ```
 
-La generación usa el perfil de inferencia cross-region `us.anthropic.claude-haiku-4-5-20251001-v1:0`, con región configurada `us-east-2`, límite de 8 segundos y rate limit Redis de 10 solicitudes por vendedor cada 60 segundos.
+La generación usa el perfil de inferencia cross-region `us.amazon.nova-lite-v1:0`, con región configurada `us-east-2`, límite de 8 segundos y rate limit Redis de 10 solicitudes por vendedor cada 60 segundos.
 
 | HTTP | Código actual | Manejo en la app |
 |---|---|---|
