@@ -19,7 +19,7 @@ public sealed class OrderQueryServiceTests
         orders.Orders["665f1d408b3f2a0012ab34cf"] = OrderFixtures.Order(buyerUserId: "other-buyer");
         var service = new ListOwnOrdersService(
             new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
-            new OrdersRateLimitGate(), orders);
+            new OrdersRateLimitGate(), orders, new ReviewStatusDouble());
 
         var result = await service.ListAsync("token", new OrderListQuery(1, 20, null), CancellationToken.None);
 
@@ -43,7 +43,7 @@ public sealed class OrderQueryServiceTests
         orders.Orders["665f1d408b3f2a0012ab34cf"] = OrderFixtures.Order() with { Status = "Accepted" };
         var service = new ListOwnOrdersService(
             new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
-            new OrdersRateLimitGate(), orders);
+            new OrdersRateLimitGate(), orders, new ReviewStatusDouble());
 
         var result = await service.ListAsync("token", new OrderListQuery(1, 20, "Accepted"),
             CancellationToken.None);
@@ -57,7 +57,7 @@ public sealed class OrderQueryServiceTests
     {
         var service = new ListOwnOrdersService(
             new AuthenticatedProfileDouble { Outcome = AuthenticatedLocalProfileOutcome.Unauthorized },
-            new OrdersRateLimitGate(), new OrdersRepository());
+            new OrdersRateLimitGate(), new OrdersRepository(), new ReviewStatusDouble());
 
         var result = await service.ListAsync("token", new OrderListQuery(1, 20, null), CancellationToken.None);
 
@@ -70,7 +70,7 @@ public sealed class OrderQueryServiceTests
         var orders = new OrdersRepository();
         var service = new ListOwnOrdersService(
             new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
-            new OrdersRateLimitGate { Allowed = false }, orders);
+            new OrdersRateLimitGate { Allowed = false }, orders, new ReviewStatusDouble());
 
         var result = await service.ListAsync("token", new OrderListQuery(1, 20, null), CancellationToken.None);
 
@@ -84,7 +84,7 @@ public sealed class OrderQueryServiceTests
         var orders = new OrdersRepository();
         orders.Orders[OrderFixtures.OrderId] = OrderFixtures.Order();
         var service = new GetOrderService(new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
-            new OrdersRateLimitGate(), orders);
+            new OrdersRateLimitGate(), orders, new ReviewStatusDouble());
 
         var result = await service.GetAsync("token", OrderFixtures.OrderId, CancellationToken.None);
 
@@ -104,7 +104,7 @@ public sealed class OrderQueryServiceTests
         var orders = new OrdersRepository();
         orders.Orders[OrderFixtures.OrderId] = OrderFixtures.Order();
         var service = new GetOrderService(
-            new AuthenticatedProfileDouble { Profile = SellerProfile() }, new OrdersRateLimitGate(), orders);
+            new AuthenticatedProfileDouble { Profile = SellerProfile() }, new OrdersRateLimitGate(), orders, new ReviewStatusDouble());
 
         var result = await service.GetAsync("token", OrderFixtures.OrderId, CancellationToken.None);
 
@@ -118,7 +118,7 @@ public sealed class OrderQueryServiceTests
         orders.Orders[OrderFixtures.OrderId] = OrderFixtures.Order();
         var stranger = new LocalLoginProfile("other-user-id", "sub-2", "otro@uttt.edu.mx", "Active", ["Buyer"]);
         var service = new GetOrderService(
-            new AuthenticatedProfileDouble { Profile = stranger }, new OrdersRateLimitGate(), orders);
+            new AuthenticatedProfileDouble { Profile = stranger }, new OrdersRateLimitGate(), orders, new ReviewStatusDouble());
 
         var result = await service.GetAsync("token", OrderFixtures.OrderId, CancellationToken.None);
 
@@ -131,10 +131,68 @@ public sealed class OrderQueryServiceTests
     {
         var service = new GetOrderService(
             new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
-            new OrdersRateLimitGate(), new OrdersRepository());
+            new OrdersRateLimitGate(), new OrdersRepository(), new ReviewStatusDouble());
 
         var result = await service.GetAsync("token", OrderFixtures.UnknownOrderId, CancellationToken.None);
 
         result.Outcome.Should().Be(GetOrderOutcome.NotFound);
+    }
+
+    [Fact]
+    public async Task BuyerListFlagsOnlyTheOrdersThatHaveAReview()
+    {
+        var orders = new OrdersRepository();
+        orders.Orders[OrderFixtures.OrderId] = OrderFixtures.Order();
+        orders.Orders["665f1d408b3f2a0012ab34cf"] = OrderFixtures.Order() with { OrderId = "665f1d408b3f2a0012ab34cf" };
+        var reviewStatus = new ReviewStatusDouble { Reviewed = { OrderFixtures.OrderId } };
+        var service = new ListOwnOrdersService(new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
+            new OrdersRateLimitGate(), orders, reviewStatus);
+
+        var result = await service.ListAsync("token", new OrderListQuery(1, 20, null), CancellationToken.None);
+
+        result.Response!.Items.Single(item => item.OrderId == OrderFixtures.OrderId).HasReview.Should().BeTrue();
+        result.Response.Items.Single(item => item.OrderId == "665f1d408b3f2a0012ab34cf").HasReview.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task BuyerListResolvesReviewsWithOneBatchLookup()
+    {
+        var orders = new OrdersRepository();
+        orders.Orders[OrderFixtures.OrderId] = OrderFixtures.Order();
+        orders.Orders["665f1d408b3f2a0012ab34cf"] = OrderFixtures.Order() with { OrderId = "665f1d408b3f2a0012ab34cf" };
+        var reviewStatus = new ReviewStatusDouble();
+        var service = new ListOwnOrdersService(new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
+            new OrdersRateLimitGate(), orders, reviewStatus);
+
+        await service.ListAsync("token", new OrderListQuery(1, 20, null), CancellationToken.None);
+
+        reviewStatus.Calls.Should().HaveCount(1);
+        reviewStatus.Calls[0].Should().BeEquivalentTo(new[] { OrderFixtures.OrderId, "665f1d408b3f2a0012ab34cf" });
+    }
+
+    [Fact]
+    public async Task OrderDetailFlagsAnOrderWithAReview()
+    {
+        var orders = new OrdersRepository();
+        orders.Orders[OrderFixtures.OrderId] = OrderFixtures.Order();
+        var service = new GetOrderService(new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
+            new OrdersRateLimitGate(), orders, new ReviewStatusDouble { Reviewed = { OrderFixtures.OrderId } });
+
+        var result = await service.GetAsync("token", OrderFixtures.OrderId, CancellationToken.None);
+
+        result.Response!.HasReview.Should().BeTrue();
+    }
+}
+
+internal sealed class ReviewStatusDouble : IOrderReviewStatusReader
+{
+    public HashSet<string> Reviewed { get; } = [];
+    public List<IReadOnlyCollection<string>> Calls { get; } = [];
+
+    public Task<IReadOnlySet<string>> FindReviewedOrderIdsAsync(IReadOnlyCollection<string> orderIds,
+        CancellationToken cancellationToken)
+    {
+        Calls.Add(orderIds.ToList());
+        return Task.FromResult<IReadOnlySet<string>>(Reviewed.Where(orderIds.Contains).ToHashSet());
     }
 }

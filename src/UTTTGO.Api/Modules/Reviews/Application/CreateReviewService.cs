@@ -1,3 +1,4 @@
+using UTTTGO.Api.Modules.Catalog.Application;
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Orders.Application;
 using UTTTGO.Api.Modules.Reviews.Contracts;
@@ -22,7 +23,8 @@ public sealed record CreateReviewResult(CreateReviewOutcome Outcome, ReviewRespo
 
 public sealed class CreateReviewService(IAuthenticatedLocalProfileReader profiles,
     IDeliveredOrderReader orders, IReviewsRateLimitGate rateLimit, IReviewRepository reviews,
-    ITextModerationService moderation, ILogger<CreateReviewService> logger) : ICreateReviewService
+    ITextModerationService moderation, ILogger<CreateReviewService> logger, ICatalogCache? cache = null)
+    : ICreateReviewService
 {
     public async Task<CreateReviewResult> CreateAsync(string token, string orderId,
         CreateReviewRequest request, CancellationToken cancellationToken)
@@ -62,6 +64,8 @@ public sealed class CreateReviewService(IAuthenticatedLocalProfileReader profile
             try
             {
                 var created = await reviews.CreateAsync(review, cancellationToken);
+                // A new review moves the seller and product averages shown in cached listings.
+                if (cache is not null) await cache.InvalidateAsync(cancellationToken);
                 return new(CreateReviewOutcome.Created, ToResponse(created));
             }
             catch (DuplicateReviewException)

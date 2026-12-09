@@ -666,3 +666,11 @@ pendiente del cliente.
 - **Riesgo abierto:** que Bedrock acepte críticas negativas legítimas depende de la configuración del guardrail en AWS; los tests usan `GuardrailStub` y no lo verifican.
 - **Pruebas:** unitarias 498/498; seguridad y integración con Testcontainers no corren sin Docker en esta máquina (fallo de conexión al motor). Las pruebas de reseñas de integración y seguridad que no usan contenedores pasan.
 - **Lección:** `ReviewsEndpointTests` usaba `WebApplicationFactory` plano, que resuelve el cliente real de Bedrock. Toda factory que cree reseñas con comentario debe sustituir `IGuardrailClient`.
+
+## Aprobación de "Mis reseñas", hasReview y métricas de moderación (2026-12-09)
+
+- Ficha `specs/bloque-2-funcionalidades/seller-own-reviews/` **APROBADA** por el propietario el 2026-12-09.
+- **`hasReview` en pedidos del comprador:** `GET /api/v1/orders/mine` (la ruta real del listado; no existe `GET /api/v1/orders`) y `GET /api/v1/orders/{orderId}`. Orders usa el contrato `IOrderReviewStatusReader`, que implementa Reviews con una consulta `$in` sobre el índice único de `orderId`; no lee la colección `reviews`. Cualquier estado de moderación cuenta. `POST /orders` devuelve `hasReview: false` (campo añadido al `OrderResponse` compartido; el contrato de creación cambia de forma aditiva).
+- **Métricas:** `averageRating` y `totalReviews` no están guardados en `sellers` ni en `products`. Se calculan en cada lectura desde `reviews` filtrando `APPROVED`, así que la moderación ya se refleja en vendedor y detalle de producto. La única copia que puede quedar desfasada es la caché Redis del listado de productos (TTL 60 s), que incluye `ratingAverage`. Corrección: `ModerateReviewService` y `CreateReviewService` invalidan esa caché tras cada cambio con éxito.
+- **Pruebas:** unitarias 504/504. Integración y seguridad: solo fallan los tests que requieren Docker (56 y 18, igual que antes del cambio).
+- **Snapshot OpenAPI** regenerado: `/orders/mine` pasa a `BuyerOrderListResponse` y `OrderResponse` añade `hasReview`.

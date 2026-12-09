@@ -514,7 +514,8 @@ Parámetros: `page` (≥1), `pageSize` (1..50), `status` (opcional).
       "status": "Pending",
       "role": "buyer",
       "createdAt": "2026-11-16T18:00:00Z",
-      "notes": "Sin cebolla, por favor"
+      "notes": "Sin cebolla, por favor",
+      "hasReview": false
     }
   ],
   "page": 1,
@@ -523,11 +524,13 @@ Parámetros: `page` (≥1), `pageSize` (1..50), `status` (opcional).
 }
 ```
 
-Solo devuelve pedidos del comprador autenticado (el filtro por rol vendedor aún no existe). Cada ítem trae la relación completa: `orderId`, `productId`, `productName`, `sellerId`, `buyerId`, `quantity`, `unitPrice`, `totalAmount`, `currency`, `status`, `role`, `createdAt` y `notes`.
+Solo devuelve pedidos del comprador autenticado (el filtro por rol vendedor aún no existe). Cada ítem trae la relación completa: `orderId`, `productId`, `productName`, `sellerId`, `buyerId`, `quantity`, `unitPrice`, `totalAmount`, `currency`, `status`, `role`, `createdAt`, `notes` y `hasReview`.
+
+**`hasReview` (booleano):** `true` si ya existe una reseña para ese `orderId` (API-030), `false` si no. Cuenta cualquier estado de moderación: un pedido reseñado no admite otra reseña, aunque la reseña esté oculta. Se resuelve en una sola consulta por página, así que el listado no hace una consulta por pedido. Úsalo para mostrar «Calificar» solo en pedidos `Delivered` con `hasReview: false`.
 
 ### 5.3 `GET /api/v1/orders/{orderId}` → `200` (Bearer, participante)
 
-Devuelve el mismo objeto de `POST /orders` (`orderId`, `productId`, `productName`, `sellerId`, `buyerId`, `quantity`, `unitPrice`, `totalAmount`, `currency`, `paymentMethod`, `status`, `pickupPoint`, `deliveredAt`, `completedAt`, `createdAt`, `updatedAt`, `version`, `notes`). Solo lo leen el comprador o el vendedor del pedido; un tercero recibe `404 ORDER_NOT_FOUND` **sin** que se revele la existencia.
+Devuelve el mismo objeto de `POST /orders` (`orderId`, `productId`, `productName`, `sellerId`, `buyerId`, `quantity`, `unitPrice`, `totalAmount`, `currency`, `paymentMethod`, `status`, `pickupPoint`, `deliveredAt`, `completedAt`, `createdAt`, `updatedAt`, `version`, `notes`, `hasReview`). `hasReview` tiene el mismo significado que en `/orders/mine`. En `POST /orders` siempre es `false`, porque el pedido recién creado no puede tener reseña. Solo lo leen el comprador o el vendedor del pedido; un tercero recibe `404 ORDER_NOT_FOUND` **sin** que se revele la existencia.
 
 ### 5.4 `POST /api/v1/orders/{orderId}/cancel` → `200` (Bearer, comprador)
 

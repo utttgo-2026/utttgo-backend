@@ -201,3 +201,16 @@ internal static class OrderFixtures
         new(SellerUserId, "sub-seller", "vendedor@uttt.edu.mx", status, ["Buyer", "Seller"], "Vendedor",
             null, null, 1, sellerId ?? SellerId);
 }
+
+internal sealed class ReviewedOrdersDouble : IOrderReviewStatusReader
+{
+    public HashSet<string> Reviewed { get; } = [];
+    public List<IReadOnlyCollection<string>> Calls { get; } = [];
+
+    public Task<IReadOnlySet<string>> FindReviewedOrderIdsAsync(IReadOnlyCollection<string> orderIds,
+        CancellationToken cancellationToken)
+    {
+        Calls.Add(orderIds.ToList());
+        return Task.FromResult<IReadOnlySet<string>>(Reviewed.Where(orderIds.Contains).ToHashSet());
+    }
+}

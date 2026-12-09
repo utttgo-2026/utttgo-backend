@@ -1,11 +1,13 @@
 using MongoDB.Bson;
 using MongoDB.Driver;
+using UTTTGO.Api.Modules.Orders.Application;
 using UTTTGO.Api.Modules.Reviews.Application;
 using UTTTGO.Api.Shared.Infrastructure;
 
 namespace UTTTGO.Api.Modules.Reviews.Infrastructure;
 
-public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository, IWeeklyReviewMetricsReader
+public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository, IWeeklyReviewMetricsReader,
+    IOrderReviewStatusReader
 {
     private IMongoCollection<ReviewDocument> Reviews => store.Database.GetCollection<ReviewDocument>("reviews");
 
@@ -78,6 +80,16 @@ public sealed class MongoReviewRepository(MongoStore store) : IReviewRepository,
         return updated is null ? new(ReviewModerationWriteOutcome.Conflict) :
             new(ReviewModerationWriteOutcome.Updated, new(updated.Id.ToString(), updated.Version,
                 updated.ModerationStatus, updated.ModeratedBy ?? actorId, updated.ModeratedAt));
+    }
+
+    // One $in query over the unique orderId index: resolves hasReview for a whole page of orders.
+    public async Task<IReadOnlySet<string>> FindReviewedOrderIdsAsync(IReadOnlyCollection<string> orderIds,
+        CancellationToken cancellationToken)
+    {
+        if (orderIds.Count == 0) return new HashSet<string>();
+        var filter = Builders<ReviewDocument>.Filter.In(item => item.OrderId, orderIds);
+        var reviewed = await Reviews.Find(filter).Project(item => item.OrderId).ToListAsync(cancellationToken);
+        return reviewed.ToHashSet();
     }
 
     public async Task<WeeklyReviewMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,

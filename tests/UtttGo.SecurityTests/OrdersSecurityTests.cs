@@ -374,6 +374,8 @@ public sealed class OrdersSecurityTests
             services.RemoveAll<IAuthenticatedLocalProfileReader>();
             services.RemoveAll<IAccountDeletionFence>();
             services.AddSingleton<IOrderRepository>(orders ?? new OrdersRepositoryDouble());
+            services.RemoveAll<IOrderReviewStatusReader>();
+            services.AddSingleton<IOrderReviewStatusReader>(new ReviewedOrdersDouble());
             services.AddSingleton<IOrderAuditWriter>(new OrdersAuditWriterDouble());
             services.AddSingleton<IOrdersRateLimitGate>(gate ?? new OrdersRateLimitDouble());
             services.AddSingleton<ICatalogOrderProducts>(catalog ?? new CatalogOrderProductsDouble

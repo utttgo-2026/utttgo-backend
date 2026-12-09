@@ -1,3 +1,4 @@
+using UTTTGO.Api.Modules.Catalog.Application;
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Reviews.Contracts;
 
@@ -17,8 +18,11 @@ public interface IAdminReviewModerationRateLimitGate
 {
     Task<bool> IsAllowedAsync(string actorId, CancellationToken cancellationToken);
 }
+// Visibility changes move product and seller ratings. Cached product listings embed those ratings,
+// so every successful change invalidates the catalog cache (best effort; entries expire in 60 s anyway).
 public sealed class ModerateReviewService(ISessionService session, IReviewRepository repository,
-    IReviewModerationAudit audit, IAdminReviewModerationRateLimitGate rateLimit) : IModerateReviewService
+    IReviewModerationAudit audit, IAdminReviewModerationRateLimitGate rateLimit,
+    ICatalogCache? cache = null) : IModerateReviewService
 {
     public async Task<ModerateReviewResult> ModerateAsync(string token, string reviewId, string status,
         long version, string correlationId, CancellationToken cancellationToken)
@@ -37,6 +41,7 @@ public sealed class ModerateReviewService(ISessionService session, IReviewReposi
             var review = result.Review!;
             await audit.RecordAsync(new(review.ReviewId, auth.Profile.Id, review.ModerationStatus,
                 review.ModeratedAt!.Value, correlationId), cancellationToken);
+            if (cache is not null) await cache.InvalidateAsync(cancellationToken);
             return new(ModerateReviewOutcome.Updated, new(review.ReviewId, review.ModerationStatus,
                 review.Version, auth.Profile.Id, review.ModeratedAt.Value));
         }

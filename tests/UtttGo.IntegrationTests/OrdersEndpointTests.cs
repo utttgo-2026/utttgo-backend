@@ -34,7 +34,7 @@ public sealed class OrdersEndpointTests
         body.RootElement.EnumerateObject().Select(property => property.Name).Should().BeEquivalentTo(
             ["orderId", "productId", "productName", "sellerId", "buyerId", "quantity", "unitPrice",
                 "totalAmount", "currency", "paymentMethod", "status", "pickupPoint", "deliveredAt",
-                "completedAt", "createdAt", "updatedAt", "version", "notes"]);
+                "completedAt", "createdAt", "updatedAt", "version", "notes", "hasReview"]);
         body.RootElement.GetProperty("unitPrice").GetDecimal().Should().Be(85.50m);
         body.RootElement.GetProperty("totalAmount").GetDecimal().Should().Be(171.00m);
         body.RootElement.GetProperty("quantity").GetInt32().Should().Be(2);
@@ -220,9 +220,10 @@ public sealed class OrdersEndpointTests
         var item = body.RootElement.GetProperty("items")[0];
         item.EnumerateObject().Select(property => property.Name).Should().BeEquivalentTo(
             ["orderId", "productId", "productName", "sellerId", "buyerId", "quantity", "unitPrice",
-                "totalAmount", "currency", "status", "role", "createdAt", "notes"]);
+                "totalAmount", "currency", "status", "role", "createdAt", "notes", "hasReview"]);
         item.GetProperty("orderId").GetString().Should().Be(OrderFixtures.OrderId);
         item.GetProperty("role").GetString().Should().Be("buyer");
+        item.GetProperty("hasReview").GetBoolean().Should().BeFalse();
         item.GetProperty("totalAmount").GetDecimal().Should().Be(171.00m);
         item.GetProperty("unitPrice").GetDecimal().Should().Be(85.50m);
         item.GetProperty("sellerId").GetString().Should().Be(OrderFixtures.SellerId);
@@ -610,9 +611,35 @@ public sealed class OrdersEndpointTests
         (await response.Content.ReadAsStringAsync()).Should().Contain("UNAUTHORIZED");
     }
 
+    [Fact]
+    public async Task BuyerListAndDetailFlagOnlyTheOrdersThatHaveAReview()
+    {
+        var orders = new OrdersRepositoryDouble();
+        orders.Orders[OrderFixtures.OrderId] = OrderFixtures.Order();
+        orders.Orders["665f1d408b3f2a0012ab34cf"] = OrderFixtures.Order() with { OrderId = "665f1d408b3f2a0012ab34cf" };
+        var reviewed = new ReviewedOrdersDouble { Reviewed = { OrderFixtures.OrderId } };
+        using var factory = Factory(orders: orders, reviewed: reviewed);
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+
+        using var list = await client.GetAsync("/api/v1/orders/mine");
+        using var listBody = JsonDocument.Parse(await list.Content.ReadAsStringAsync());
+        var flags = listBody.RootElement.GetProperty("items").EnumerateArray()
+            .ToDictionary(item => item.GetProperty("orderId").GetString()!,
+                item => item.GetProperty("hasReview").GetBoolean());
+        flags[OrderFixtures.OrderId].Should().BeTrue();
+        flags["665f1d408b3f2a0012ab34cf"].Should().BeFalse();
+        reviewed.Calls.Should().HaveCount(1, "the page is resolved with one batch lookup");
+
+        using var detail = await client.GetAsync($"/api/v1/orders/{OrderFixtures.OrderId}");
+        using var detailBody = JsonDocument.Parse(await detail.Content.ReadAsStringAsync());
+        detailBody.RootElement.GetProperty("hasReview").GetBoolean().Should().BeTrue();
+    }
+
     private static WebApplicationFactory<Program> Factory(OrdersRepositoryDouble? orders = null,
         CatalogOrderProductsDouble? catalog = null, SellerOrderProfilesDouble? sellers = null,
-        OrdersRateLimitDouble? gate = null, AuthenticatedProfileDouble? profile = null) =>
+        OrdersRateLimitDouble? gate = null, AuthenticatedProfileDouble? profile = null,
+        ReviewedOrdersDouble? reviewed = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IOrderRepository>();
@@ -622,7 +649,9 @@ public sealed class OrdersEndpointTests
             services.RemoveAll<ISellerOrderProfiles>();
             services.RemoveAll<IAuthenticatedLocalProfileReader>();
             services.RemoveAll<IAccountDeletionFence>();
+            services.RemoveAll<IOrderReviewStatusReader>();
             services.AddSingleton<IOrderRepository>(orders ?? new OrdersRepositoryDouble());
+            services.AddSingleton<IOrderReviewStatusReader>(reviewed ?? new ReviewedOrdersDouble());
             services.AddSingleton<IOrderAuditWriter>(new OrdersAuditWriterDouble());
             services.AddSingleton<IOrdersRateLimitGate>(gate ?? new OrdersRateLimitDouble());
             services.AddSingleton<ICatalogOrderProducts>(catalog ?? new CatalogOrderProductsDouble
