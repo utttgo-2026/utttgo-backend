@@ -1,6 +1,6 @@
 # Moderación automática de texto (Amazon Bedrock Guardrails) · spec
 
-Estado de aprobación de la ficha: **BORRADOR — pendiente de aprobación del propietario**.
+Estado de aprobación de la ficha: **APROBADA** por el propietario (2026-12-09).
 Estado operativo: implementado localmente en la rama `feat/bedrock-text-moderation`; **no** desplegado; el guardrail **no** está creado en AWS (no se ejecutó `terraform apply`).
 
 ## Autoridad y alcance
@@ -105,7 +105,7 @@ Las pruebas usan un guardrail de **doble** (`GuardrailStub`). **No prueban el co
 
 ## Preguntas abiertas para el propietario
 
-1. ¿Aprobar esta ficha y los cambios de contrato (`422` con `rejectedFields`, `503 TEXT_MODERATION_UNAVAILABLE`)?
+1. Aprobación de la ficha y de los cambios de contrato: resuelta.
 2. ¿Revisar la lista de palabras y los niveles de filtro antes de `terraform apply`?
 3. ¿Qué versión publicada del guardrail fijar en producción tras el primer apply?
 4. Mientras `BEDROCK_GUARDRAIL_ID` esté vacío, la publicación de productos y perfiles devuelve `503`. ¿Aceptar ese bloqueo temporal en producción?
