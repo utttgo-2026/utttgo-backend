@@ -16,6 +16,7 @@ public sealed class ReviewMetricsRestorationTests
 {
     private const string SellerId = "665f1a108b3f2a0012ab34c1";
     private const string ProductId = "665f1c2e8b3f2a0012ab34cd";
+    private const string OrderId = "665f1d408b3f2a0012ab34ce";
 
     [Fact]
     public async Task HidingAndReapprovingAReviewRestoresPublicMetricsAndInvalidatesTheCache()
@@ -77,14 +78,14 @@ public sealed class ReviewMetricsRestorationTests
         var cache = new CacheDouble();
         var orders = new DeliveredOrderReaderDouble
         {
-            Snapshot = new("665f1d408b3f2a0012ab34ce", SellerFixtures.UserId, SellerId, ProductId, "Delivered",
+            Snapshot = new(OrderId, SellerFixtures.UserId, SellerId, ProductId, "Delivered",
                 DateTime.UtcNow)
         };
         var service = new CreateReviewService(new AuthenticatedProfileDouble { Profile = SellerFixtures.Buyer() },
             orders, new ReviewsRateLimitDouble(), reviews, new ApprovingTextModeration(),
             NullLogger<CreateReviewService>.Instance, cache);
 
-        var result = await service.CreateAsync("token", "665f1d408b3f2a0012ab34ce",
+        var result = await service.CreateAsync("token", OrderId,
             new CreateReviewRequest { Rating = 4 }, CancellationToken.None);
 
         result.Outcome.Should().Be(CreateReviewOutcome.Created);
