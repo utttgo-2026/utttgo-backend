@@ -643,3 +643,7 @@ pendiente del cliente.
 - **Política `catalog-bedrock-description`:** ahora limitada a los ARN exactos de Nova Lite (antes comodines). Se aplicó la definición del repo.
 - **Pendiente:** la suscripción por correo del tópico (`aws_sns_topic_subscription.alert_email`) no se creó porque falta el correo de alertas. Sin ella las alarmas no notifican a nadie.
 - **Estado:** `infra/terraform/terraform.tfstate` local, serial 89. Sigue siendo la única fuente de estado; no hay backend remoto.
+
+## Suscripción de alertas creada (2026-12-09)
+
+- Suscripción de correo al tópico `utttgo-dev-alerts` creada con el buzón de `budget_alert_email`. Estado: **PendingConfirmation**; el propietario debe confirmar el enlace que AWS envía a ese buzón. Hasta confirmar, las alarmas no notifican.
