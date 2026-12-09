@@ -87,5 +87,14 @@ public sealed class NotificationServiceTests
 
         public Task<NotificationRecord?> MarkReadAsync(string notificationId, string userId,
             CancellationToken cancellationToken) => Task.FromResult(page?.Items.FirstOrDefault());
+
+        public Task<long> CountUnreadAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult(UnreadCount);
+
+        public Task<long> MarkAllReadAsync(string userId, CancellationToken cancellationToken) =>
+            Task.FromResult(MarkAllUpdated);
+
+        public long UnreadCount { get; set; } = 3;
+        public long MarkAllUpdated { get; set; } = 2;
     }
 }

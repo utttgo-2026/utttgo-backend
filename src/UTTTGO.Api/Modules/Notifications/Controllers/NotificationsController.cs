@@ -11,8 +11,54 @@ public sealed class NotificationsController(IDeviceTokenService service,
     IListNotificationsService listNotifications,
     IValidator<NotificationsQuery> queryValidator,
     IMarkNotificationReadService markNotificationRead,
-    IValidator<MarkNotificationReadRequest> markValidator) : ControllerBase
+    IValidator<MarkNotificationReadRequest> markValidator,
+    IUnreadNotificationCountService unreadCount,
+    IMarkAllNotificationsReadService markAllRead) : ControllerBase
 {
+    [HttpGet("unread-count")]
+    [ProducesResponseType(typeof(NotificationUnreadCountResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> UnreadCount(CancellationToken ct)
+    {
+        var bearer = BearerTokenReader.Read(Request);
+        if (bearer is null) return Unauthorized(ApiError.Create(HttpContext, 401, "UNAUTHORIZED", "Sesión no autorizada."));
+
+        var result = await unreadCount.GetAsync(bearer, ct);
+        return result.Outcome switch
+        {
+            NotificationInboxOutcome.Success => Ok(result.Response),
+            NotificationInboxOutcome.Unauthorized => Unauthorized(ApiError.Create(HttpContext, 401, "UNAUTHORIZED", "Sesión no autorizada.")),
+            NotificationInboxOutcome.NotActive => StatusCode(403, ApiError.Create(HttpContext, 403, "ACCOUNT_NOT_ACTIVE", "Cuenta no activa.")),
+            NotificationInboxOutcome.RateLimited => StatusCode(429, ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
+            _ => StatusCode(503, ApiError.Create(HttpContext, 503, "NOTIFICATION_UNAVAILABLE", "Servicio temporalmente no disponible."))
+        };
+    }
+
+    [HttpPost("read-all")]
+    [ProducesResponseType(typeof(MarkAllNotificationsReadResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
+    [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
+    public async Task<IActionResult> MarkAllRead(CancellationToken ct)
+    {
+        var bearer = BearerTokenReader.Read(Request);
+        if (bearer is null) return Unauthorized(ApiError.Create(HttpContext, 401, "UNAUTHORIZED", "Sesión no autorizada."));
+
+        var result = await markAllRead.MarkAllAsync(bearer, ct);
+        return result.Outcome switch
+        {
+            NotificationInboxOutcome.Success => Ok(result.Response),
+            NotificationInboxOutcome.Unauthorized => Unauthorized(ApiError.Create(HttpContext, 401, "UNAUTHORIZED", "Sesión no autorizada.")),
+            NotificationInboxOutcome.NotActive => StatusCode(403, ApiError.Create(HttpContext, 403, "ACCOUNT_NOT_ACTIVE", "Cuenta no activa.")),
+            NotificationInboxOutcome.RateLimited => StatusCode(429, ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
+            _ => StatusCode(503, ApiError.Create(HttpContext, 503, "NOTIFICATION_UNAVAILABLE", "Servicio temporalmente no disponible."))
+        };
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(NotificationListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]

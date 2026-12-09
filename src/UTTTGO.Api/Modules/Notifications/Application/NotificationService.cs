@@ -26,18 +26,16 @@ public sealed class ListNotificationsService(IAuthenticatedLocalProfileReader pr
 
             var page = await notifications.ListAsync(auth.Profile.Id, query.Page, query.PageSize,
                 query.Unread, cancellationToken);
+            var unread = await notifications.CountUnreadAsync(auth.Profile.Id, cancellationToken);
             return new(NotificationListOutcome.Success, new(
-                page.Items.Select(ToResponse).ToList(), query.Page, query.PageSize, page.TotalCount));
+                page.Items.Select(NotificationResponses.From).ToList(), query.Page, query.PageSize,
+                page.TotalCount, unread));
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return new(NotificationListOutcome.Unavailable);
         }
     }
-
-    private static NotificationResponse ToResponse(NotificationRecord notification) =>
-        new(notification.Id, notification.EventType, notification.Title, notification.Body,
-            notification.Data, notification.CreatedAt, notification.ReadAt);
 }
 
 public interface IListNotificationsService
@@ -69,25 +67,30 @@ public sealed class MarkNotificationReadService(IAuthenticatedLocalProfileReader
             if (!await rateLimit.IsAllowedAsync(auth.Profile.Id, cancellationToken))
                 return new(MarkNotificationReadOutcome.RateLimited);
 
+            // The repository filters by owner: another user's notification is reported as NotFound.
             var notification = await notifications.MarkReadAsync(request.NotificationId, auth.Profile.Id,
                 cancellationToken);
             return notification is null
                 ? new(MarkNotificationReadOutcome.NotFound)
-                : new(MarkNotificationReadOutcome.Success, ToResponse(notification));
+                : new(MarkNotificationReadOutcome.Success, NotificationResponses.From(notification));
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {
             return new(MarkNotificationReadOutcome.Unavailable);
         }
     }
-
-    private static NotificationResponse ToResponse(NotificationRecord notification) =>
-        new(notification.Id, notification.EventType, notification.Title, notification.Body,
-            notification.Data, notification.CreatedAt, notification.ReadAt);
 }
 
 public interface IMarkNotificationReadService
 {
     Task<MarkNotificationReadResult> MarkAsync(string bearer, MarkNotificationReadRequest request,
         CancellationToken cancellationToken);
+}
+
+public static class NotificationResponses
+{
+    public static NotificationResponse From(NotificationRecord notification) =>
+        new(notification.Id, notification.EventType, notification.Title, notification.Body,
+            notification.Data, notification.CreatedAt, notification.ReadAt, notification.EventId,
+            notification.OrderId, notification.OrderStatus, notification.ReadAt is not null);
 }
