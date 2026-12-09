@@ -20,6 +20,11 @@ public sealed class ReviewsMongoIndexes(MongoStore store, IOptions<MongoOptions>
                 new CreateIndexModel<ReviewDocument>(keys.Ascending(item => item.SellerId)
                     .Descending(item => item.CreatedAt).Ascending(item => item.Id),
                     new CreateIndexOptions<ReviewDocument> { Name = "sellerId_createdAt_id" }),
+                // Public listings and ratings always filter by visible moderation status before paging.
+                new CreateIndexModel<ReviewDocument>(keys.Ascending(item => item.SellerId)
+                    .Ascending(item => item.ModerationStatus).Descending(item => item.CreatedAt)
+                    .Ascending(item => item.Id),
+                    new CreateIndexOptions<ReviewDocument> { Name = "sellerId_status_createdAt_id" }),
                 new CreateIndexModel<ReviewDocument>(keys.Ascending(item => item.ProductId),
                     new CreateIndexOptions<ReviewDocument> { Name = "productId" }),
                 new CreateIndexModel<ReviewDocument>(keys.Ascending(item => item.CreatedAt),

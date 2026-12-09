@@ -4,6 +4,7 @@ using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Orders.Application;
 using UTTTGO.Api.Modules.Reviews.Application;
 using UTTTGO.Api.Modules.Reviews.Contracts;
+using UTTTGO.Api.Shared.Moderation;
 using Xunit;
 
 namespace UtttGo.SecurityTests;
@@ -63,11 +64,59 @@ public sealed class ReviewSecurityTests
 
     private static CreateReviewService CreateService(DeliveredOrderReaderDouble orders,
         AuthenticatedProfileDouble? profile = null, SecurityReviewsRateLimitDouble? gate = null,
-        SecurityReviewsRepositoryDouble? reviews = null) => new(profile ?? new AuthenticatedProfileDouble
+        SecurityReviewsRepositoryDouble? reviews = null, GuardrailStub? guardrail = null) => new(profile ?? new AuthenticatedProfileDouble
         {
             Profile = SellerFixtures.Profile()
         }, orders, gate ?? new SecurityReviewsRateLimitDouble(), reviews ?? new SecurityReviewsRepositoryDouble(),
-        NullLogger<CreateReviewService>.Instance);
+        new TextModerationService(guardrail ?? new GuardrailStub()), NullLogger<CreateReviewService>.Instance);
+
+    [Fact]
+    public async Task GuardrailOutageFailsClosedWithoutPublishingTheReview()
+    {
+        var reviews = new SecurityReviewsRepositoryDouble();
+        var guardrail = new GuardrailStub { Unavailable = true };
+        var service = CreateService(new DeliveredOrderReaderDouble
+        {
+            Snapshot = new(OrderId, "local-id", SellerId, ProductId, "Delivered", DateTime.UtcNow)
+        }, reviews: reviews, guardrail: guardrail);
+
+        var result = await service.CreateAsync("token", OrderId,
+            new CreateReviewRequest { Rating = 2, Comment = "Regular" }, CancellationToken.None);
+
+        result.Outcome.Should().Be(CreateReviewOutcome.ModerationUnavailable);
+        reviews.Created.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task BlockedCommentIsNotPublished()
+    {
+        var reviews = new SecurityReviewsRepositoryDouble();
+        var guardrail = new GuardrailStub();
+        guardrail.BlockedTerms.Add("pendejo");
+        var service = CreateService(new DeliveredOrderReaderDouble
+        {
+            Snapshot = new(OrderId, "local-id", SellerId, ProductId, "Delivered", DateTime.UtcNow)
+        }, reviews: reviews, guardrail: guardrail);
+
+        var result = await service.CreateAsync("token", OrderId,
+            new CreateReviewRequest { Rating = 1, Comment = "Eres un p3nd3j0" }, CancellationToken.None);
+
+        result.Outcome.Should().Be(CreateReviewOutcome.ContentRejected);
+        reviews.Created.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task BuyerWithoutSellerRoleCannotReadOwnSellerReviews()
+    {
+        var service = new ListOwnSellerReviewsService(new AuthenticatedProfileDouble
+        {
+            Profile = SellerFixtures.Profile(sellerId: SellerId)
+        }, new SecurityReviewsRateLimitDouble(), new SecurityReviewsRepositoryDouble());
+
+        var result = await service.ListAsync("token", new SellerReviewsQuery(1, 20), CancellationToken.None);
+
+        result.Outcome.Should().Be(ListOwnSellerReviewsOutcome.NotSeller);
+    }
 
     private sealed class DeliveredOrderReaderDouble : IDeliveredOrderReader
     {

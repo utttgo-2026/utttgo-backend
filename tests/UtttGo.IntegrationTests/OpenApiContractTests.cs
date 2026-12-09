@@ -145,6 +145,10 @@ public sealed class OpenApiContractTests
         ResponseSchema(document, "/api/v1/orders/{orderId}/review", "post", 409, "ApiError");
         ResponseSchema(document, "/api/v1/sellers/{sellerId}/reviews", "get", 200, "SellerReviewsResponse");
         ResponseSchema(document, "/api/v1/sellers/{sellerId}/reviews", "get", 429, "ApiError");
+        ResponseSchema(document, "/api/v1/sellers/me/reviews", "get", 200, "SellerReviewsResponse");
+        ResponseSchema(document, "/api/v1/sellers/me/reviews", "get", 403, "ApiError");
+        ResponseSchema(document, "/api/v1/orders/{orderId}/review", "post", 422, "ContentModerationError");
+        ResponseSchema(document, "/api/v1/orders/{orderId}/review", "post", 503, "ApiError");
         RequestSchemaProperties(document, "/api/v1/orders/{orderId}/review", "post")
             .Should().Contain(["rating", "comment"]);
         ComponentProperties(document, "SellerReviewsResponse")

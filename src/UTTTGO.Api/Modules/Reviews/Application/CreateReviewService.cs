@@ -1,6 +1,7 @@
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Orders.Application;
 using UTTTGO.Api.Modules.Reviews.Contracts;
+using UTTTGO.Api.Shared.Moderation;
 
 namespace UTTTGO.Api.Modules.Reviews.Application;
 
@@ -12,14 +13,16 @@ public interface ICreateReviewService
 
 public enum CreateReviewOutcome
 {
-    Created, Unauthorized, AccountNotActive, NotFound, AlreadyExists, RateLimited, Unavailable
+    Created, Unauthorized, AccountNotActive, NotFound, AlreadyExists, RateLimited, ContentRejected,
+    ModerationUnavailable, Unavailable
 }
 
-public sealed record CreateReviewResult(CreateReviewOutcome Outcome, ReviewResponse? Response = null);
+public sealed record CreateReviewResult(CreateReviewOutcome Outcome, ReviewResponse? Response = null,
+    IReadOnlyList<RejectedTextField>? RejectedFields = null);
 
 public sealed class CreateReviewService(IAuthenticatedLocalProfileReader profiles,
     IDeliveredOrderReader orders, IReviewsRateLimitGate rateLimit, IReviewRepository reviews,
-    ILogger<CreateReviewService> logger) : ICreateReviewService
+    ITextModerationService moderation, ILogger<CreateReviewService> logger) : ICreateReviewService
 {
     public async Task<CreateReviewResult> CreateAsync(string token, string orderId,
         CreateReviewRequest request, CancellationToken cancellationToken)
@@ -45,10 +48,17 @@ public sealed class CreateReviewService(IAuthenticatedLocalProfileReader profile
             if (await reviews.ExistsForOrderAsync(orderId, cancellationToken))
                 return new(CreateReviewOutcome.AlreadyExists);
 
+            var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+            var moderated = await moderation.ModerateAsync(
+                comment is null ? [] : [new ModerationInput("comment", comment)],
+                GuardrailSource.Input, cancellationToken);
+            if (moderated.Outcome == TextModerationOutcome.Unavailable)
+                return new(CreateReviewOutcome.ModerationUnavailable);
+            if (moderated.Outcome == TextModerationOutcome.Rejected)
+                return new(CreateReviewOutcome.ContentRejected, RejectedFields: moderated.RejectedFields);
+
             var review = new ReviewRecord(string.Empty, delivered.OrderId, delivered.BuyerUserId,
-                delivered.SellerId, delivered.ProductId, request.Rating!.Value,
-                string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim(),
-                DateTime.UtcNow);
+                delivered.SellerId, delivered.ProductId, request.Rating!.Value, comment, DateTime.UtcNow);
             try
             {
                 var created = await reviews.CreateAsync(review, cancellationToken);
