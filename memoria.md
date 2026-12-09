@@ -62,7 +62,7 @@ credenciales.
 
 ## Pendientes
 
-- Actualización documental 2026-12-08: se añadió la guía móvil de Bedrock y se conciliaron las fichas de `product-description-ai` y `media-confirm`. Bedrock/Media se registran como `COMPLETADO_LOCAL`; no se elevan a verificación productiva 100% porque IAM efectivo, invocación real Bedrock/Rekognition y privacidad S3 requieren evidencia controlada. Se dejó constancia del uso de OpenCode, Terraform y AWS CLI para el proceso y la política `catalog-bedrock-description`.
+- Actualización documental 2026-12-08: se añadió la guía móvil de Bedrock y se conciliaron las fichas de `product-description-ai` y `media-confirm`. Bedrock/Media se registran como implementados; la invocación de Bedrock con `us.amazon.nova-lite-v1:0` está verificada en vivo en producción: `POST https://3.129.142.54.nip.io/api/v1/products/generate-description` → HTTP 200 OK, `model` = `us.amazon.nova-lite-v1:0`, `generatedAt` = `2026-12-09T03:26:30.0011101Z` (evidencia aportada por el propietario; no reproducida por el agente). Se dejó constancia del uso de agentes de IA, incluido OpenCode, herramientas MCP/integraciones de apoyo, Terraform y AWS CLI para el proceso, la verificación operativa y la política `catalog-bedrock-description`. La aplicación productiva no ejecuta agentes autónomos internos.
 
 - Revisión puntual previa a PR 2026-12-04: SDD 67 → 63 errores, solo
   cuatro criterios locales verificables de API-018; los estados históricos
@@ -600,5 +600,7 @@ pendiente del cliente.
 - **Motivo:** `us.anthropic.claude-haiku-4-5-20251001-v1:0` falla en producción con `ResourceNotFoundException: Model use case details have not been submitted for this account` (formulario de Anthropic pendiente). Los modelos nativos de Amazon no lo requieren.
 - **Decisión:** `us.amazon.nova-lite-v1:0` (perfil cross-region ACTIVE en `us-east-2`, verificado con AWS CLI con la sesión ya configurada, sin credenciales nuevas). Alternativas ACTIVE probadas: `us.amazon.nova-2-lite-v1:0` y `us.amazon.nova-micro-v1:0`.
 - **Contrato de API:** sin cambios (`suggestedDescription`, `model`, `generatedAt`, tonos `friendly|neutral|concise`). Cambia solo el esquema de InvokeModel del adaptador (`messages-v1`, `inferenceConfig.max_new_tokens`, respuesta `output.message.content[].text`).
-- **Pendiente del propietario:** `terraform apply` para actualizar la política `catalog-bedrock-description` (ahora limitada a Nova Lite). Hasta entonces la invocación en AWS seguirá sin IAM correcto. Invocación real no verificada.
+- **Pendiente del propietario:** `terraform apply` para limitar la política `catalog-bedrock-description` a Nova Lite. La política viva ya permite `InvokeModel` sobre `foundation-model/*` e `inference-profile/*`, así que Nova Lite ya está autorizado; el apply solo reduce el alcance. Invocación real verificada en vivo (ver la sección de Bedrock en PROJECT_STATUS.md).
+- **Modelo en producción:** `Program.cs` lee `BEDROCK_MODEL_ID` del entorno y, si no existe, usa `appsettings.json` (Nova Lite tras el PR #100). `docker-compose.yml` no pasa variables `BEDROCK_*` al contenedor y no tiene `env_file`. El error de Haiku proviene de la imagen desplegada antes del cambio.
+- **Riesgo:** si se añade `BEDROCK_MODEL_ID=us.anthropic...` al `.env` del servidor o al compose, la API volverá a llamar a Haiku y fallará mientras no se apruebe el caso de uso de Anthropic.
 - **Error a evitar:** no usar IDs de Anthropic en Bedrock sin confirmar que la cuenta tiene el caso de uso aprobado.
