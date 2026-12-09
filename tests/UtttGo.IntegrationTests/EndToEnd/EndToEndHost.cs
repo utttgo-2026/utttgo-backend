@@ -1,4 +1,5 @@
 using System.Net;
+using UTTTGO.Api.Shared.Moderation;
 using DotNet.Testcontainers.Builders;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -149,6 +150,8 @@ internal sealed class EndToEndHost : IAsyncDisposable
                     services.RemoveAll<ILoginJwtGate>();
                     services.AddSingleton<ILoginJwtGate>(auth);
                     services.RemoveAll<ISupabaseSessionIdentity>();
+                    services.RemoveAll<IGuardrailClient>();
+                    services.AddSingleton<IGuardrailClient>(new GuardrailStub());
                     services.AddSingleton<ISupabaseSessionIdentity>(auth);
                     configureServices?.Invoke(services);
                 }));

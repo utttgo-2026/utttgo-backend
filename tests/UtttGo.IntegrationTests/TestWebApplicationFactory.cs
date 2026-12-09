@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using UTTTGO.Api.Shared.Moderation;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using UTTTGO.Api.Modules.Catalog.Infrastructure;
@@ -32,6 +33,13 @@ public sealed class WebApplicationFactory<T> : Microsoft.AspNetCore.Mvc.Testing.
         configure?.Invoke(builder);
         builder.ConfigureTestServices(services =>
         {
+            // Never call AWS in tests: production guardrail is swapped for a stub unless a test already set one.
+            foreach (var production in services.Where(descriptor =>
+                descriptor.ServiceType == typeof(IGuardrailClient) &&
+                descriptor.ImplementationType == typeof(UTTTGO.Api.Shared.Moderation.BedrockGuardrailClient)).ToArray())
+                services.Remove(production);
+            if (!services.Any(descriptor => descriptor.ServiceType == typeof(IGuardrailClient)))
+                services.AddSingleton<IGuardrailClient>(new GuardrailStub());
             foreach (var entry in services.Where(descriptor =>
                 descriptor.ImplementationType == typeof(IdentityMongoIndexes) ||
                 descriptor.ImplementationType == typeof(SellersMongoIndexes) ||

@@ -347,6 +347,68 @@ La generación usa el perfil de inferencia cross-region `us.amazon.nova-lite-v1:
 
 Todos los errores usan `{ "correlationId", "status", "code", "message" }`. La respuesta de Bedrock es asistiva: el texto nunca sustituye las validaciones de Catalog ni se publica sin una acción explícita del vendedor.
 
+### 4.9 Moderación de texto (Amazon Bedrock Guardrails)
+
+Antes de guardar o devolver texto escrito por vendedores o sugerido por IA, el backend lo revisa. Si el texto no cumple las normas, la operación **no se realiza** y la respuesta indica el campo exacto para que la app lo resalte sin borrar el formulario.
+
+**Endpoints y campos revisados**
+
+| Endpoint | Campos |
+|---|---|
+| `POST /api/v1/products` (`201`) | `name`, `description`, `ingredients[i]` |
+| `PATCH /api/v1/products/{productId}` (`200`) | Solo los campos enviados en el PATCH |
+| `POST /api/v1/products/generate-description` (`200`) | Entrada: `name`, `ingredients[i]`. Salida: `generatedDescription` |
+| `POST /api/v1/sellers/activation-requests` (`201`) | `storeName`, `description` |
+| `PATCH /api/v1/sellers/me` (`200`) | Solo los campos enviados: `storeName`, `description` |
+
+`ingredients[i]` usa el índice del arreglo que enviaste. `phone` no se revisa.
+
+**Rechazo: `422` con `code: "CONTENT_MODERATION_REJECTED"`**
+
+```json
+{
+  "correlationId": "req-…",
+  "status": 422,
+  "code": "CONTENT_MODERATION_REJECTED",
+  "message": "El contenido no cumple las normas de la comunidad. Revisa los campos marcados.",
+  "rejectedFields": [
+    { "field": "ingredients[1]", "message": "Un ingrediente contiene lenguaje no permitido. Corrígelo para continuar." }
+  ]
+}
+```
+
+- `rejectedFields` trae **todos** los campos rechazados. Resáltalos con su `message` debajo del input.
+- `rejectedFields` siempre aparece en estos `422`. Si el `422` no es un rechazo de texto (por ejemplo `IMAGE_NOT_APPROVED`), vale `[]` y `code` conserva su valor original.
+
+**Servicio no disponible: `503` con `code: "TEXT_MODERATION_UNAVAILABLE"`**
+
+```json
+{
+  "correlationId": "req-…",
+  "status": 503,
+  "code": "TEXT_MODERATION_UNAVAILABLE",
+  "message": "No pudimos revisar el contenido en este momento. Intenta de nuevo en unos minutos."
+}
+```
+
+Nada se guardó. Conserva el formulario y ofrece reintentar. La moderación falla cerrada: nunca publica texto sin revisar.
+
+**Ejemplos para pruebas en Expo**
+
+Los ejemplos siguientes muestran la forma del contrato. **Los resultados reales dependen de Amazon Bedrock Guardrails y todavía no están verificados contra AWS**; úsalos para construir la UI, no como garantía de qué se rechaza.
+
+| Payload | Resultado esperado |
+|---|---|
+| `name: "Tacos de lengua"`, `ingredients: ["Pollo", "Huevos", "Chile", "Chorizo"]` | `201` |
+| `name: "Pollo al horno"` | `201` |
+| `ingredients: ["Queso", "p3nd3j0"]` (leetspeak) | `422`, `rejectedFields: [{ "field": "ingredients[1]" }]` |
+| `name: "P.E.N.D.E.J.O"` (separadores) | `422`, `rejectedFields: [{ "field": "name" }]` |
+
+**Notas**
+
+- Con el guardrail sin configurar en el servidor, todas las rutas de la tabla responden `503`. Es el comportamiento esperado hasta completar el despliegue.
+- El `correlationId` sirve para soporte; no lo muestres como error de usuario.
+
 ## 5. Pedidos (API-023 a API-029)
 
 Compra directa e individual: **no hay carrito** y **no hay pasarela de pago**. El único método de pago es `Cash` en el campus.

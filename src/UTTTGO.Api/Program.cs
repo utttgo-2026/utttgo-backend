@@ -29,6 +29,7 @@ using UTTTGO.Api.Modules.Sellers.Validators;
 using UTTTGO.Api.Shared.Contracts;
 using UTTTGO.Api.Shared.Health;
 using UTTTGO.Api.Shared.Infrastructure;
+using UTTTGO.Api.Shared.Moderation;
 using UTTTGO.Api.Modules.Media.Application;
 using UTTTGO.Api.Modules.Media.Contracts;
 using Amazon;
@@ -285,6 +286,18 @@ builder.Services.AddSingleton<IAmazonBedrockRuntime>(_ =>
         builder.Configuration["AWS_REGION"] ?? "us-east-2")));
 builder.Services.AddScoped<IProductDescriptionRateLimitGate, RedisProductDescriptionRateLimitGate>();
 builder.Services.AddSingleton<IProductDescriptionGenerator, BedrockProductDescriptionGenerator>();
+builder.Services.Configure<TextModerationOptions>(options =>
+{
+    options.GuardrailId = builder.Configuration["BEDROCK_GUARDRAIL_ID"] ??
+        builder.Configuration["Bedrock:GuardrailId"] ?? options.GuardrailId;
+    options.GuardrailVersion = builder.Configuration["BEDROCK_GUARDRAIL_VERSION"] ??
+        builder.Configuration["Bedrock:GuardrailVersion"] ?? options.GuardrailVersion;
+    if (int.TryParse(builder.Configuration["BEDROCK_GUARDRAIL_TIMEOUT_SECONDS"] ??
+            builder.Configuration["Bedrock:GuardrailTimeoutSeconds"], out var guardrailTimeout))
+        options.TimeoutSeconds = guardrailTimeout;
+});
+builder.Services.AddSingleton<IGuardrailClient, BedrockGuardrailClient>();
+builder.Services.AddScoped<ITextModerationService, TextModerationService>();
 builder.Services.AddScoped<IGenerateProductDescriptionService, GenerateProductDescriptionService>();
 builder.Services.AddScoped<IValidator<GenerateProductDescriptionRequest>, GenerateProductDescriptionRequestValidator>();
 builder.Services.AddHostedService<CatalogMongoIndexes>();

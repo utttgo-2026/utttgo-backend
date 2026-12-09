@@ -26,8 +26,9 @@ public sealed class OpenApiContractTests
         ComponentProperties(document, "ProductResponse").Should()
             .Contain(["imageUrl", "imageUrlExpiresAt"]);
         RequestSchemaProperties(document, "/api/v1/products", "post").Should().Contain("mediaAssetId");
-        ResponseSchema(document, "/api/v1/products", "post", 422, "ApiError");
-        ResponseSchema(document, "/api/v1/products/{productId}", "patch", 422, "ApiError");
+        // 422 is ContentModerationError: a superset of ApiError that always carries rejectedFields.
+        ResponseSchema(document, "/api/v1/products", "post", 422, "ContentModerationError");
+        ResponseSchema(document, "/api/v1/products/{productId}", "patch", 422, "ContentModerationError");
     }
 
     [Fact]

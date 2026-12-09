@@ -370,12 +370,12 @@ public sealed class CatalogWriteServiceTests
         CatalogRateLimitGate? rateLimit = null, IProductMediaAccess? media = null,
         ICatalogCache? cache = null) =>
         new(profiles, rateLimit ?? new CatalogRateLimitGate(), categories, products,
-            new CatalogSellerNames(), media, cache);
+            new CatalogSellerNames(), new ApprovingTextModeration(), media, cache);
 
     private static UpdateProductService UpdateService(AuthenticatedProfileDouble profiles,
         CatalogProductRepository products, CatalogCategoryRepository categories,
         CatalogRateLimitGate? rateLimit = null, IProductMediaAccess? media = null) =>
-        new(profiles, rateLimit ?? new CatalogRateLimitGate(), products, categories, media);
+        new(profiles, rateLimit ?? new CatalogRateLimitGate(), products, categories, new ApprovingTextModeration(), media);
 
     private static UpdateProductAvailabilityService AvailabilityService(AuthenticatedProfileDouble profiles,
         CatalogProductRepository products, CatalogCategoryRepository categories,

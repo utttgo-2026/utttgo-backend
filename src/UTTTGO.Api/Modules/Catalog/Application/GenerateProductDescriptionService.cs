@@ -1,5 +1,6 @@
 using UTTTGO.Api.Modules.Catalog.Contracts;
 using UTTTGO.Api.Modules.Identity.Application;
+using UTTTGO.Api.Shared.Moderation;
 
 namespace UTTTGO.Api.Modules.Catalog.Application;
 
@@ -16,14 +17,17 @@ public enum GenerateProductDescriptionOutcome
     AccountNotActive,
     NotSeller,
     RateLimited,
+    ContentRejected,
+    ModerationUnavailable,
     Unavailable
 }
 
 public sealed record GenerateProductDescriptionResult(GenerateProductDescriptionOutcome Outcome,
-    GenerateProductDescriptionResponse? Response = null);
+    GenerateProductDescriptionResponse? Response = null, IReadOnlyList<RejectedTextField>? RejectedFields = null);
 
 public sealed class GenerateProductDescriptionService(IAuthenticatedLocalProfileReader profiles,
-    IProductDescriptionRateLimitGate rateLimit, IProductDescriptionGenerator generator)
+    IProductDescriptionRateLimitGate rateLimit, IProductDescriptionGenerator generator,
+    ITextModerationService moderation)
     : IGenerateProductDescriptionService
 {
     public async Task<GenerateProductDescriptionResult> GenerateAsync(string token,
@@ -55,8 +59,25 @@ public sealed class GenerateProductDescriptionService(IAuthenticatedLocalProfile
                 ? "neutral"
                 : request.Tone.Trim().ToLowerInvariant();
 
+            // Input is moderated before Nova Lite is invoked, so rejected text never reaches the model.
+            var inputCheck = await moderation.ModerateAsync(ProductModerationInputs.From(request.Name,
+                null, request.Ingredients), GuardrailSource.Input, cancellationToken);
+            if (inputCheck.Outcome == TextModerationOutcome.Unavailable)
+                return new(GenerateProductDescriptionOutcome.ModerationUnavailable);
+            if (inputCheck.Outcome == TextModerationOutcome.Rejected)
+                return new(GenerateProductDescriptionOutcome.ContentRejected, RejectedFields: inputCheck.RejectedFields);
+
             var generated = await generator.GenerateAsync(new ProductDescriptionPrompt(request.Name!.Trim(),
                 ingredients, request.CategoryId, tone), cancellationToken);
+
+            // Output is moderated before it is returned; a rejected suggestion is never shown.
+            var outputCheck = await moderation.ModerateAsync(
+                [new ModerationInput("generatedDescription", generated.Text)], GuardrailSource.Output,
+                cancellationToken);
+            if (outputCheck.Outcome == TextModerationOutcome.Unavailable)
+                return new(GenerateProductDescriptionOutcome.ModerationUnavailable);
+            if (outputCheck.Outcome == TextModerationOutcome.Rejected)
+                return new(GenerateProductDescriptionOutcome.ContentRejected, RejectedFields: outputCheck.RejectedFields);
 
             // Nothing is persisted: the seller edits and saves through POST/PATCH separately.
             return new(GenerateProductDescriptionOutcome.Generated,

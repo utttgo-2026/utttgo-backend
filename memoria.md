@@ -614,3 +614,14 @@ pendiente del cliente.
 - **Contrato ampliado:** `unreadCount` en el listado; `eventId`, `orderId`, `orderStatus`, `isRead` en cada aviso. Campos existentes sin cambio.
 - **Pendiente:** retención del historial (sin TTL), avisos de `Delivered`, aprobación de la ficha.
 - **Error a evitar:** Orders no debe escribir en `notifications`; la persistencia vive en el dispatcher de Notifications.
+
+## Moderación de texto con Amazon Bedrock Guardrails (2026-12-09)
+
+- **Qué:** antes de guardar o devolver, se revisan `name`, `description` e `ingredients[i]` de productos; `storeName` y `description` de vendedores; entrada y salida de `generate-description`. Un `ApplyGuardrail` por campo y variante (original y normalizada).
+- **Por qué normalizar:** el guardrail evalúa el texto tal como llega; el leetspeak y los separadores (`p3nd3j0`, `p.e.n.d.e.j.o`) lo evadían. La variante normalizada amplía la detección sin alterar lo guardado.
+- **Fail-closed:** timeout, error de AWS o `BEDROCK_GUARDRAIL_ID` vacío → `503 TEXT_MODERATION_UNAVAILABLE`. Nada se publica sin revisar.
+- **Contrato:** `422 CONTENT_MODERATION_REJECTED` con `rejectedFields` (siempre presente en esos 422, `[]` si no es rechazo de texto). Se unificó el 422 de producto en `ContentModerationError`; el snapshot OpenAPI y la prueba de contrato se actualizaron a propósito.
+- **Terraform:** `aws_bedrock_guardrail`, `aws_bedrock_guardrail_version` e IAM `bedrock:ApplyGuardrail` sobre el **ARN exacto** del guardrail (más restrictivo que `guardrail/*`). Validado con `fmt` y `validate`; **no aplicado**.
+- **Pendiente del propietario:** `terraform apply`, revisar la lista de palabras y los niveles de filtro, y fijar `BEDROCK_GUARDRAIL_VERSION` a una versión publicada. Sin `BEDROCK_GUARDRAIL_ID` en el servidor, publicar productos y perfiles responde `503`.
+- **No verificado:** el comportamiento real del guardrail (filtros, lista, falsos positivos) no se ha probado contra AWS. Las pruebas usan un doble de `IGuardrailClient`.
+- **Hallazgo previo, no corregido aquí:** `docker-compose.yml` no pasaba `BEDROCK_MODEL_ID` al contenedor. Las variables `BEDROCK_GUARDRAIL_*` sí se pasan ahora.

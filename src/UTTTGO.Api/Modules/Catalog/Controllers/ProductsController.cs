@@ -5,6 +5,7 @@ using UTTTGO.Api.Modules.Catalog.Application;
 using UTTTGO.Api.Modules.Catalog.Contracts;
 using UTTTGO.Api.Modules.Catalog.Validators;
 using UTTTGO.Api.Shared.Contracts;
+using UTTTGO.Api.Shared.Moderation;
 
 namespace UTTTGO.Api.Modules.Catalog.Controllers;
 
@@ -71,12 +72,12 @@ public sealed class ProductsController(IListProductsService list, IGetProductSer
     }
 
     [HttpPost]
+    [ProducesResponseType(typeof(ContentModerationError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
-    [ProducesResponseType(typeof(ApiError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Create([FromBody] CreateProductRequest request,
@@ -101,12 +102,17 @@ public sealed class ProductsController(IListProductsService list, IGetProductSer
                 "SELLER_ROLE_REQUIRED", "Se requiere rol de vendedor.")),
             CreateProductOutcome.CategoryNotFound => NotFound(ApiError.Create(HttpContext, 404,
                 "CATEGORY_NOT_FOUND", "Categoría no disponible.")),
-            CreateProductOutcome.ImageNotAvailable => StatusCode(422, ApiError.Create(HttpContext, 422,
+            CreateProductOutcome.ImageNotAvailable => StatusCode(422, ContentModerationError.Without(HttpContext, 422,
                 "IMAGE_NOT_AVAILABLE", "Las imágenes aún no están disponibles; publica el producto sin foto.")),
-            CreateProductOutcome.ImageNotApproved => StatusCode(422, ApiError.Create(HttpContext, 422,
+            CreateProductOutcome.ImageNotApproved => StatusCode(422, ContentModerationError.Without(HttpContext, 422,
                 "IMAGE_NOT_APPROVED", "Imagen no disponible.")),
             CreateProductOutcome.MediaPromotionFailed => StatusCode(503, ApiError.Create(HttpContext, 503,
                 "MEDIA_PROMOTION_FAILED", "No fue posible preparar la imagen; intenta de nuevo más tarde.")),
+            CreateProductOutcome.ContentRejected => StatusCode(422,
+                ContentModerationError.Rejected(HttpContext, result.RejectedFields ?? Array.Empty<RejectedTextField>())),
+            CreateProductOutcome.ModerationUnavailable => StatusCode(503, ApiError.Create(HttpContext, 503,
+                ContentModerationError.UnavailableCode,
+                "No pudimos revisar el contenido en este momento. Intenta de nuevo en unos minutos.")),
             CreateProductOutcome.RateLimited => StatusCode(429,
                 ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
             _ => StatusCode(503,
@@ -115,6 +121,7 @@ public sealed class ProductsController(IListProductsService list, IGetProductSer
     }
 
     [HttpPost("generate-description")]
+    [ProducesResponseType(typeof(ContentModerationError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(GenerateProductDescriptionResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
@@ -142,6 +149,11 @@ public sealed class ProductsController(IListProductsService list, IGetProductSer
                 "SELLER_ACCOUNT_NOT_ACTIVE", "Cuenta no activa.")),
             GenerateProductDescriptionOutcome.NotSeller => StatusCode(403, ApiError.Create(HttpContext, 403,
                 "SELLER_ROLE_REQUIRED", "Se requiere rol de vendedor.")),
+            GenerateProductDescriptionOutcome.ContentRejected => StatusCode(422,
+                ContentModerationError.Rejected(HttpContext, result.RejectedFields ?? Array.Empty<RejectedTextField>())),
+            GenerateProductDescriptionOutcome.ModerationUnavailable => StatusCode(503, ApiError.Create(HttpContext, 503,
+                ContentModerationError.UnavailableCode,
+                "No pudimos revisar el contenido en este momento. Intenta de nuevo en unos minutos.")),
             GenerateProductDescriptionOutcome.RateLimited => StatusCode(429,
                 ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
             _ => StatusCode(503, ApiError.Create(HttpContext, 503, "AI_DESCRIPTION_UNAVAILABLE",
@@ -150,13 +162,13 @@ public sealed class ProductsController(IListProductsService list, IGetProductSer
     }
 
     [HttpPatch("{productId}")]
+    [ProducesResponseType(typeof(ContentModerationError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status409Conflict)]
-    [ProducesResponseType(typeof(ApiError), StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status503ServiceUnavailable)]
     public async Task<IActionResult> Update(string productId, [FromBody] System.Text.Json.JsonElement json,
@@ -187,8 +199,13 @@ public sealed class ProductsController(IListProductsService list, IGetProductSer
                 "PRODUCT_NOT_FOUND", "Producto no disponible.")),
             UpdateProductOutcome.Conflict => Conflict(ApiError.Create(HttpContext, 409,
                 "PRODUCT_CONFLICT", "El producto cambió; vuelve a intentarlo.")),
-            UpdateProductOutcome.ImageNotApproved => StatusCode(422, ApiError.Create(HttpContext, 422,
+            UpdateProductOutcome.ImageNotApproved => StatusCode(422, ContentModerationError.Without(HttpContext, 422,
                 "IMAGE_NOT_APPROVED", "Imagen no disponible.")),
+            UpdateProductOutcome.ContentRejected => StatusCode(422,
+                ContentModerationError.Rejected(HttpContext, result.RejectedFields ?? Array.Empty<RejectedTextField>())),
+            UpdateProductOutcome.ModerationUnavailable => StatusCode(503, ApiError.Create(HttpContext, 503,
+                ContentModerationError.UnavailableCode,
+                "No pudimos revisar el contenido en este momento. Intenta de nuevo en unos minutos.")),
             UpdateProductOutcome.RateLimited => StatusCode(429,
                 ApiError.Create(HttpContext, 429, "RATE_LIMITED", "Intenta de nuevo más tarde.")),
             _ => StatusCode(503,

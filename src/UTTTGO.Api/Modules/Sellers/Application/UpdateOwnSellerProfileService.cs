@@ -1,5 +1,6 @@
 using UTTTGO.Api.Modules.Identity.Application;
 using UTTTGO.Api.Modules.Sellers.Contracts;
+using UTTTGO.Api.Shared.Moderation;
 
 namespace UTTTGO.Api.Modules.Sellers.Application;
 
@@ -16,14 +17,17 @@ public enum UpdateOwnSellerProfileOutcome
     NotSeller,
     Conflict,
     RateLimited,
+    ContentRejected,
+    ModerationUnavailable,
     Unavailable
 }
 
 public sealed record UpdateOwnSellerProfileResult(UpdateOwnSellerProfileOutcome Outcome,
-    SellerOwnProfileResponse? Response = null);
+    SellerOwnProfileResponse? Response = null, IReadOnlyList<RejectedTextField>? RejectedFields = null);
 
 public sealed class UpdateOwnSellerProfileService(IAuthenticatedLocalProfileReader profiles,
-    ISellerProfileWriter sellers, ISellerRateLimitGate rateLimit) : IUpdateOwnSellerProfileService
+    ISellerProfileWriter sellers, ISellerRateLimitGate rateLimit, ITextModerationService moderation)
+    : IUpdateOwnSellerProfileService
 {
     public async Task<UpdateOwnSellerProfileResult> UpdateAsync(string token,
         UpdateSellerProfileRequest request, CancellationToken cancellationToken)
@@ -48,6 +52,14 @@ public sealed class UpdateOwnSellerProfileService(IAuthenticatedLocalProfileRead
             var storeName = request.HasStoreName ? request.StoreName!.Trim() : null;
             var description = request.HasDescription ? request.Description!.Trim() : null;
             var phone = request.HasPhone ? request.Phone!.Trim() : null;
+
+            var moderated = await moderation.ModerateAsync(SellerModerationInputs.From(
+                request.HasStoreName ? storeName : null, request.HasDescription ? description : null),
+                GuardrailSource.Input, cancellationToken);
+            if (moderated.Outcome == TextModerationOutcome.Unavailable)
+                return new(UpdateOwnSellerProfileOutcome.ModerationUnavailable);
+            if (moderated.Outcome == TextModerationOutcome.Rejected)
+                return new(UpdateOwnSellerProfileOutcome.ContentRejected, RejectedFields: moderated.RejectedFields);
 
             var result = await sellers.UpdateOwnAsync(profile.Id, seller.SellerId, seller.Version,
                 storeName, request.HasStoreName, description, request.HasDescription,
