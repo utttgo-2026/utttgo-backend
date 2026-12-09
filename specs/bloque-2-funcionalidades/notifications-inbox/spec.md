@@ -1,6 +1,6 @@
 # Bandeja de notificaciones: persistencia y rutas de lectura · spec
 
-Estado de aprobación de la ficha: **BORRADOR — pendiente de aprobación del propietario**.
+Estado de aprobación de la ficha: **APROBADA** por el propietario (2026-12-09), incluidas las rutas `GET /api/v1/notifications/unread-count` y `POST /api/v1/notifications/read-all`.
 Estado operativo: implementado localmente en la rama `feat/notifications-inbox-persistence`; **no** verificado en producción.
 
 ## Autoridad y alcance
@@ -104,6 +104,6 @@ Orden de comprobación en las cuatro rutas, igual que API-035/036: sesión → c
 
 ## Preguntas abiertas para el propietario
 
-1. ¿Aprobar esta ficha y las dos rutas nuevas (`unread-count`, `read-all`)?
+1. Retención del historial (pendiente). Aprobación de la ficha: resuelta.
 2. ¿Retención del historial de avisos? Hoy no tiene TTL.
 3. ¿Los avisos de `Delivered` deben entrar en la bandeja en una fase posterior?

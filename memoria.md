@@ -610,7 +610,7 @@ pendiente del cliente.
 - **Antes:** nada escribía en la colección `notifications`; la bandeja solo leía y los tests la sembraban a mano. Outbox solo enviaba FCM.
 - **Ahora:** el dispatcher de Outbox guarda un aviso de comprador para `Accepted`, `InPreparation` y `Ready` antes del trabajo de FCM. Falla de FCM o ausencia de tokens no impiden el aviso. Claves `:seller` se descartan.
 - **Idempotencia:** upsert por `(userId, eventId)` con índice único parcial; `E11000` se trata como éxito.
-- **Rutas nuevas:** `GET /api/v1/notifications/unread-count` y `POST /api/v1/notifications/read-all`. `AGENTS.md` exige ficha aprobada; la ficha `specs/bloque-2-funcionalidades/notifications-inbox/spec.md` queda en borrador hasta aprobación del propietario.
+- **Rutas nuevas:** `GET /api/v1/notifications/unread-count` y `POST /api/v1/notifications/read-all`. `AGENTS.md` exige ficha aprobada; la ficha `specs/bloque-2-funcionalidades/notifications-inbox/spec.md` fue aprobada por el propietario el 2026-12-09.
 - **Contrato ampliado:** `unreadCount` en el listado; `eventId`, `orderId`, `orderStatus`, `isRead` en cada aviso. Campos existentes sin cambio.
 - **Pendiente:** retención del historial (sin TTL), avisos de `Delivered`, aprobación de la ficha.
 - **Error a evitar:** Orders no debe escribir en `notifications`; la persistencia vive en el dispatcher de Notifications.

@@ -644,7 +644,7 @@ La retención se implementa con el índice TTL `createdAt_ttl_3d` de MongoDB sob
 
 ## 5.10 Bandeja de notificaciones (API-035, API-036 y rutas de bandeja)
 
-> Estado: API-035 y API-036 aprobadas. La persistencia de avisos, `GET /unread-count` y `POST /read-all`, y los campos nuevos de la respuesta quedan **pendientes de aprobación del propietario** (ver `specs/bloque-2-funcionalidades/notifications-inbox/spec.md`).
+> Estado: API-035 y API-036 aprobadas. La bandeja (persistencia, `GET /unread-count`, `POST /read-all` y campos nuevos) está aprobada por el propietario el 2026-12-09; ver `specs/bloque-2-funcionalidades/notifications-inbox/spec.md`.
 
 El comprador recibe un aviso en su bandeja cuando el vendedor cambia el pedido a `Accepted`, `InPreparation` o `Ready`. El aviso se guarda **aunque no haya token FCM o falle la push**; la push es un canal aparte.
 
