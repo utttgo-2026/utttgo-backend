@@ -65,7 +65,7 @@ public sealed class OrdersController(ICreateOrderService create, IListOwnOrdersS
     }
 
     [HttpGet("mine")]
-    [ProducesResponseType(typeof(OrderListResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(BuyerOrderListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiError), StatusCodes.Status429TooManyRequests)]

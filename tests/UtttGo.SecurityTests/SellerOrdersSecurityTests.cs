@@ -176,5 +176,7 @@ public sealed class SellerOrdersSecurityTests
             services.AddSingleton<IAuthenticatedLocalProfileReader>(profile ?? Profile(OrderFixtures.SellerActor()));
             services.AddSingleton<IOrdersRateLimitGate>(gate ?? new OrdersRateLimitDouble());
             services.AddSingleton<IOrderRepository>(orders ?? new OrdersRepositoryDouble());
+            services.RemoveAll<IOrderReviewStatusReader>();
+            services.AddSingleton<IOrderReviewStatusReader>(new ReviewedOrdersDouble());
         }));
 }

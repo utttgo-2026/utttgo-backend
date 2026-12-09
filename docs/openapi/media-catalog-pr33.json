@@ -1637,17 +1637,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrderListResponse"
+                  "$ref": "#/components/schemas/BuyerOrderListResponse"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrderListResponse"
+                  "$ref": "#/components/schemas/BuyerOrderListResponse"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/OrderListResponse"
+                  "$ref": "#/components/schemas/BuyerOrderListResponse"
                 }
               }
             }
@@ -8057,6 +8057,129 @@
           }
         }
       },
+      "BuyerOrderListResponse": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BuyerOrderSummaryResponse"
+            }
+          },
+          "page": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "pageSize": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "totalCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "BuyerOrderSummaryResponse": {
+        "required": [
+          "orderId",
+          "productId",
+          "productName",
+          "sellerId",
+          "buyerId",
+          "quantity",
+          "unitPrice",
+          "totalAmount",
+          "currency",
+          "status",
+          "role",
+          "createdAt",
+          "notes",
+          "hasReview"
+        ],
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "productId": {
+            "type": "string"
+          },
+          "productName": {
+            "type": "string"
+          },
+          "sellerId": {
+            "type": "string"
+          },
+          "buyerId": {
+            "type": "string"
+          },
+          "quantity": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "unitPrice": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "totalAmount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notes": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "hasReview": {
+            "type": "boolean"
+          }
+        }
+      },
       "CategoryListResponse": {
         "required": [
           "items",
@@ -9064,6 +9187,10 @@
               "null",
               "string"
             ]
+          },
+          "hasReview": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

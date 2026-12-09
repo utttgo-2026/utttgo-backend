@@ -13,7 +13,7 @@ Estado de producción: **Activo**. La evidencia operativa vigente registra `GET 
 | Media S3/Rekognition | Presigned S3, moderación previa y estados fail-closed |
 | Generación AI | `POST /api/v1/products/generate-description`, Bedrock, perfil `us.amazon.nova-lite-v1:0` cross-region (verificada en vivo en producción: `POST https://3.129.142.54.nip.io/api/v1/products/generate-description` → HTTP 200 OK, `model` = `us.amazon.nova-lite-v1:0`, `generatedAt` = `2026-12-09T03:26:30.0011101Z` (evidencia aportada por el propietario; no reproducida por el agente)), rate limit y fallback manual |
 | Pedidos | API-023..029, compra directa, stock, estados y entrega |
-| Reseñas | API-030/031, creación con moderación de comentario (Bedrock Guardrails), listado público solo con reseñas visibles y "Mis reseñas" (`GET /api/v1/sellers/me/reviews`) |
+| Reseñas | API-030/031, creación con moderación de comentario (Bedrock Guardrails), listado público solo con reseñas visibles y "Mis reseñas" (`GET /api/v1/sellers/me/reviews`, ficha aprobada 2026-12-09). Pedidos del comprador incluyen `hasReview` |
 | Suspensión | API-040, suspensión/reactivación administrativa |
 | Eliminación resiliente | API-005, anonimización CAS, pausa, revocación y outbox Media/S3 |
 | Chat de pedidos | API-037/038, historial paginado, envío idempotente y purga TTL; SignalR/FCM pendientes fuera de alcance |

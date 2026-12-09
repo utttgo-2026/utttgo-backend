@@ -86,3 +86,12 @@ public interface IOrdersRateLimitGate
     Task<bool> IsAllowedForDeliveryTokenAsync(string userId, CancellationToken cancellationToken);
     Task<bool> IsAllowedForDeliveryConfirmAsync(string userId, CancellationToken cancellationToken);
 }
+
+// Implemented by the Reviews module. Orders asks whether orders already have a review, in one batch,
+// without reading the reviews collection itself. Any moderation status counts: a reviewed order
+// can never be reviewed again (unique orderId index in Reviews).
+public interface IOrderReviewStatusReader
+{
+    Task<IReadOnlySet<string>> FindReviewedOrderIdsAsync(IReadOnlyCollection<string> orderIds,
+        CancellationToken cancellationToken);
+}

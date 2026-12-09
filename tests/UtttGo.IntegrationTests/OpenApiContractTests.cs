@@ -128,7 +128,7 @@ public sealed class OpenApiContractTests
         ResponseSchema(document, "/api/v1/orders", "post", 429, "ApiError");
         ResponseSchema(document, "/api/v1/orders", "post", 503, "ApiError");
 
-        ResponseSchema(document, "/api/v1/orders/mine", "get", 200, "OrderListResponse");
+        ResponseSchema(document, "/api/v1/orders/mine", "get", 200, "BuyerOrderListResponse");
         ResponseSchema(document, "/api/v1/orders/mine", "get", 400, "ApiError");
         ResponseSchema(document, "/api/v1/orders/mine", "get", 401, "ApiError");
 

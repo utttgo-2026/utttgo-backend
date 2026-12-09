@@ -213,6 +213,8 @@ public sealed class GetSellerOrdersTests
             services.RemoveAll<ISellerOrderProfiles>();
             services.RemoveAll<IAuthenticatedLocalProfileReader>();
             services.AddSingleton<IOrderRepository>(orders ?? new OrdersRepositoryDouble());
+            services.RemoveAll<IOrderReviewStatusReader>();
+            services.AddSingleton<IOrderReviewStatusReader>(new ReviewedOrdersDouble());
             services.AddSingleton<IOrderAuditWriter>(new OrdersAuditWriterDouble());
             services.AddSingleton<IOrdersRateLimitGate>(gate ?? new OrdersRateLimitDouble());
             services.AddSingleton<ICatalogOrderProducts>(new CatalogOrderProductsDouble

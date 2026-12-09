@@ -342,6 +342,7 @@ builder.Services.AddSingleton<IOrderRepository>(services =>
     services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IActiveOrderReader>(services => services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IDeliveredOrderReader>(services => services.GetRequiredService<MongoOrderRepository>());
+builder.Services.AddSingleton<IOrderReviewStatusReader>(services => services.GetRequiredService<MongoReviewRepository>());
 builder.Services.AddSingleton<IWeeklyOrderMetricsReader>(services => services.GetRequiredService<MongoOrderRepository>());
 builder.Services.AddSingleton<IOrderChatParticipantReader>(services =>
     services.GetRequiredService<MongoOrderRepository>());

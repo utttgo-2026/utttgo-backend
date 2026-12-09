@@ -13,7 +13,7 @@ public enum GetOrderOutcome { Found, Unauthorized, NotFound, RateLimited, Unavai
 public sealed record GetOrderResult(GetOrderOutcome Outcome, OrderResponse? Response = null);
 
 public sealed class GetOrderService(IAuthenticatedLocalProfileReader profiles, IOrdersRateLimitGate rateLimit,
-    IOrderRepository orders) : IGetOrderService
+    IOrderRepository orders, IOrderReviewStatusReader reviewStatus) : IGetOrderService
 {
     public async Task<GetOrderResult> GetAsync(string token, string orderId,
         CancellationToken cancellationToken)
@@ -42,11 +42,12 @@ public sealed class GetOrderService(IAuthenticatedLocalProfileReader profiles, I
                 string.Equals(order.SellerId, profile.SellerId, StringComparison.Ordinal);
             if (!isBuyer && !isSeller) return new(GetOrderOutcome.NotFound);
 
+            var reviewed = await reviewStatus.FindReviewedOrderIdsAsync([order.OrderId], cancellationToken);
             return new(GetOrderOutcome.Found, new OrderResponse(order.OrderId, order.ProductId,
                 order.ProductName, order.SellerId, order.BuyerUserId, order.Quantity, order.UnitPrice,
                 order.Total, order.Currency, order.PaymentMethod, order.Status, order.PickupPoint,
                 order.DeliveredAt, order.CompletedAt, order.CreatedAt, order.UpdatedAt, order.Version,
-                order.Notes));
+                order.Notes, reviewed.Contains(order.OrderId)));
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
         {

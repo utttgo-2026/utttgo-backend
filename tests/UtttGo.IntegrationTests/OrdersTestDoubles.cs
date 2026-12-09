@@ -187,3 +187,16 @@ internal static class OrderFixtures
             null, version, null, new DateTime(2026, 11, 11, 18, 0, 0, DateTimeKind.Utc),
             new DateTime(2026, 11, 11, 18, 0, 0, DateTimeKind.Utc));
 }
+
+internal sealed class ReviewedOrdersDouble : IOrderReviewStatusReader
+{
+    public HashSet<string> Reviewed { get; } = [];
+    public List<IReadOnlyCollection<string>> Calls { get; } = [];
+
+    public Task<IReadOnlySet<string>> FindReviewedOrderIdsAsync(IReadOnlyCollection<string> orderIds,
+        CancellationToken cancellationToken)
+    {
+        Calls.Add(orderIds.ToList());
+        return Task.FromResult<IReadOnlySet<string>>(Reviewed.Where(orderIds.Contains).ToHashSet());
+    }
+}

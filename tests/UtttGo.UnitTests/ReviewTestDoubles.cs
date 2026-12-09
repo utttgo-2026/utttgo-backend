@@ -21,6 +21,21 @@ internal sealed class ReviewsRepositoryDouble : IReviewRepository
     public List<ReviewRecord> Reviews { get; } = [];
     public bool Fail { get; set; }
     public bool ForceDuplicate { get; set; }
+    private readonly Dictionary<string, long> versions = [];
+
+    public Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion, string status,
+        string actorId, DateTime moderatedAt, CancellationToken cancellationToken)
+    {
+        var index = Reviews.FindIndex(item => item.ReviewId == reviewId);
+        if (index < 0) return Task.FromResult(new ReviewModerationWriteResult(ReviewModerationWriteOutcome.NotFound));
+        var version = versions.GetValueOrDefault(reviewId);
+        if (version != expectedVersion)
+            return Task.FromResult(new ReviewModerationWriteResult(ReviewModerationWriteOutcome.Conflict));
+        Reviews[index] = Reviews[index] with { ModerationStatus = status };
+        versions[reviewId] = version + 1;
+        return Task.FromResult(new ReviewModerationWriteResult(ReviewModerationWriteOutcome.Updated,
+            new(reviewId, version + 1, status, actorId, moderatedAt)));
+    }
 
     public Task<ReviewRecord> CreateAsync(ReviewRecord review, CancellationToken cancellationToken)
     {
@@ -48,8 +63,6 @@ internal sealed class ReviewsRepositoryDouble : IReviewRepository
 
     public Task<ReviewRatings> GetRatingsForProductAsync(string productId, CancellationToken cancellationToken) =>
         Task.FromResult(Ratings(Reviews.Where(item => item.ProductId == productId && item.ModerationStatus == ReviewModerationStatus.Approved)));
-    public Task<ReviewModerationWriteResult> ModerateAsync(string reviewId, long expectedVersion, string status,
-        string actorId, DateTime moderatedAt, CancellationToken cancellationToken) => Task.FromResult(new ReviewModerationWriteResult(ReviewModerationWriteOutcome.NotFound));
     public Task<WeeklyReviewMetrics> GetWeeklyMetricsAsync(DateTime fromUtc, DateTime toUtc,
         CancellationToken cancellationToken) => Task.FromResult(new WeeklyReviewMetrics(0));
 

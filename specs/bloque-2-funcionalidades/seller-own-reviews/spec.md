@@ -1,6 +1,6 @@
 # Mis reseñas del vendedor · spec
 
-Estado de aprobación de la ficha: PENDIENTE de confirmación formal del propietario. La ruta se añadió por solicitud explícita del propietario en la sesión de 2026-12-09 (entrega para Expo), no por el acta de API-031.
+Estado de aprobación de la ficha: APROBADA por autorización explícita del propietario 2026-12-09 (solicitud para la entrega de Expo). La ruta no proviene del acta de API-031 y queda registrada aquí como ruta adicional según AGENTS.md §4.
 Estado operativo: IMPLEMENTED_PENDING_VERIFICATION (pruebas locales con dobles; sin Mongo real en esta sesión).
 
 ## Identificación y autoridad
