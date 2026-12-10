@@ -189,23 +189,42 @@ jobs:
         run: |
           set -euo pipefail
 
-          instance_id="$(aws ec2 describe-instances \
+          # DEC-025: una EC2 primaria (Role=primary, o sin etiqueta por
+          # compatibilidad con la instancia única) y, si existe, una secundaria
+          # (Role=secondary). La primaria se despliega primero: si falla, la
+          # secundaria no se toca.
+          mapfile -t rows < <(aws ec2 describe-instances \
             --filters 'Name=tag:Project,Values=utttgo' \
                       'Name=tag:Environment,Values=dev' \
                       'Name=instance-state-name,Values=running' \
-            --query 'Reservations[].Instances[].InstanceId' \
-            --output text)"
-          if [ -z "$instance_id" ] || [ "$instance_id" = "None" ]; then
-            echo "No se encontro la instancia etiquetada Project=utttgo, Environment=dev en ejecucion." >&2
+            --query 'Reservations[].Instances[].[Tags[?Key==`Role`]|[0].Value,InstanceId]' \
+            --output text)
+          primary_id=""
+          secondary_id=""
+          for row in "${rows[@]}"; do
+            read -r role id <<< "$row"
+            case "${role:-None}" in
+              primary|None) primary_id="$id" ;;
+              secondary) secondary_id="$id" ;;
+              *) echo "Rol desconocido en la etiqueta Role: $role" >&2; exit 1 ;;
+            esac
+          done
+          if [ -z "$primary_id" ]; then
+            echo "No se encontro la instancia primaria etiquetada Project=utttgo, Environment=dev en ejecucion." >&2
             exit 1
           fi
-          echo "Instancia objetivo: $instance_id"
+          echo "Instancia primaria: $primary_id"
+          echo "Instancia secundaria: ${secondary_id:-ninguna}"
 
           # El script se envia como AWS-RunShellScript con el contenido de
           # infra/ssm/deploy.sh del commit objetivo: el estado del documento
           # SSM de Terraform deja de ser una dependencia del despliegue.
           # El token de GHCR (si el paquete es privado) viaja dentro del
-          # comando y nunca se imprime en el log.
+          # comando y nunca se imprime en el log. Cada nodo lee su NODE_ROLE de
+          # su propio .env (fuera de Git).
+          deploy_instance() {
+          local instance_id="$1"
+          echo "===== Despliegue en la instancia $instance_id ====="
           python3 - <<'PY' > /tmp/ssm-parameters.json
           import json
           import os
@@ -278,7 +297,7 @@ jobs:
               --instance-id "$instance_id" \
               --query 'StandardErrorContent' \
               --output text >&2
-            exit 1
+            return 1
           fi
 
           # SHA real del checkout desplegado en la instancia.
@@ -288,7 +307,14 @@ jobs:
             --query 'StandardOutputContent' \
             --output text | grep -Eo '[0-9a-f]{40}' | tail -n 1)"
           echo "SHA desplegado en la instancia: $deployed_sha"
-          echo "deployed_sha=$deployed_sha" >> "$GITHUB_OUTPUT"
+          }
+
+          deploy_instance "$primary_id" || { echo "Falla en la primaria; la secundaria no se despliega." >&2; exit 1; }
+          primary_sha="$deployed_sha"
+          if [ -n "$secondary_id" ]; then
+            deploy_instance "$secondary_id" || { echo "Falla en la secundaria." >&2; exit 1; }
+          fi
+          echo "deployed_sha=$primary_sha" >> "$GITHUB_OUTPUT"
 
       # La sonda publica usa el dominio HTTPS configurado en GitHub; no existe
       # fallback HTTP ni dominio de produccion en el repositorio.

@@ -17,6 +17,8 @@ services:
     image: "${API_IMAGE:?API_IMAGE must be an immutable SHA/digest reference}"
     environment:
       MONGODB_URI: "${MONGODB_URI:?MONGODB_URI must be configured on the EC2}"
+      # Redis compartido con autenticación (DEC-025). Sustituye al servicio local.
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be configured on the EC2}@redis:6379"
     healthcheck:
       # Allow both replicas to check/build Atlas indexes on a cold start.
       start_period: 90s
@@ -29,6 +31,31 @@ services:
         tag: "api"
 
   redis:
+    # DEC-025: Redis compartido por ambas EC2. Con contraseña obligatoria y
+    # publicado solo en la IP privada de la primaria (REDIS_BIND_IP); el Security
+    # Group admite 6379 únicamente desde sí mismo. Nunca 0.0.0.0 en producción.
+    command:
+      - redis-server
+      - --requirepass
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD must be configured on the EC2}"
+      - --save
+      - ""
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+    environment:
+      # redis-cli (healthcheck) lee REDISCLI_AUTH; sin ello PING devuelve NOAUTH.
+      REDISCLI_AUTH: "${REDIS_PASSWORD:?REDIS_PASSWORD must be configured on the EC2}"
+    ports:
+      - "${REDIS_BIND_IP:-127.0.0.1}:6379:6379"
+    networks:
+      - frontend
+      - backend
     logging:
       driver: awslogs
       options:

@@ -1,0 +1,21 @@
+# =============================================================================
+# UTTT-GO Backend — override de Docker Compose para la EC2 SECUNDARIA (DEC-025).
+#
+# Uso (solo la secundaria, junto con docker-compose.prod.yml):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml \
+#     -f docker-compose.node2.yml up -d --no-build --scale api=1 api
+#
+# La secundaria no ejecuta Redis ni Nginx: usa el Redis de la primaria por su
+# IP privada y expone la API solo en NODE_BIND_IP, desde donde la primaria la
+# alcanza por upstream. El Security Group limita 8080 y 6379 a sí mismo.
+#
+# Solo debe levantarse el servicio `api` (ver deploy.sh). Un host de 1 réplica
+# porque el puerto del host está fijado y dos réplicas no pueden publicarlo.
+# =============================================================================
+
+services:
+  api:
+    ports:
+      - "${NODE_BIND_IP:?NODE_BIND_IP must be the private IP of this instance}:8080:8080"
+    environment:
+      REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must match the primary}@${REDIS_PRIVATE_HOST:?REDIS_PRIVATE_HOST must be the primary private IP}:6379"

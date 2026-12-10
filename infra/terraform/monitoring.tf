@@ -15,7 +15,9 @@ resource "aws_sns_topic_subscription" "alert_email" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "ec2_cpu_high" {
-  alarm_name          = "${var.project_name}-${var.environment}-ec2-cpu-high"
+  count = var.api_node_count
+
+  alarm_name          = "${var.project_name}-${var.environment}-ec2-cpu-high${count.index == 0 ? "" : "-${count.index + 1}"}"
   alarm_description   = "EC2 CPU utilization is above 80 percent for five minutes."
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 1
@@ -28,12 +30,14 @@ resource "aws_cloudwatch_metric_alarm" "ec2_cpu_high" {
   alarm_actions       = [aws_sns_topic.alerts.arn]
 
   dimensions = {
-    InstanceId = aws_instance.api.id
+    InstanceId = aws_instance.api[count.index].id
   }
 }
 
 resource "aws_cloudwatch_metric_alarm" "ec2_status_check_failed" {
-  alarm_name          = "${var.project_name}-${var.environment}-ec2-status-check-failed"
+  count = var.api_node_count
+
+  alarm_name          = "${var.project_name}-${var.environment}-ec2-status-check-failed${count.index == 0 ? "" : "-${count.index + 1}"}"
   alarm_description   = "EC2 instance or system status check failed."
   comparison_operator = "GreaterThanThreshold"
   evaluation_periods  = 1
@@ -46,7 +50,7 @@ resource "aws_cloudwatch_metric_alarm" "ec2_status_check_failed" {
   alarm_actions       = [aws_sns_topic.alerts.arn]
 
   dimensions = {
-    InstanceId = aws_instance.api.id
+    InstanceId = aws_instance.api[count.index].id
   }
 }
 

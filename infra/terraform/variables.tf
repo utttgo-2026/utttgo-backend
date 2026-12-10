@@ -27,6 +27,23 @@ variable "environment" {
   }
 }
 
+variable "api_node_count" {
+  description = "Número de EC2 que ejecutan la API. 1 = configuración DEC-018 vigente; 2 = primaria + secundaria (DEC-025, pendiente de aprobación)."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.api_node_count >= 1 && var.api_node_count <= 2
+    error_message = "api_node_count debe ser 1 o 2."
+  }
+}
+
+variable "secondary_availability_zone" {
+  description = "Zona de disponibilidad de la EC2 secundaria (la primaria conserva su zona actual)."
+  type        = string
+  default     = "us-east-2b"
+}
+
 variable "instance_type" {
   description = "EC2 instance type. t3.micro is required to stay inside the Free Tier (750 h month)."
   type        = string

@@ -101,7 +101,13 @@ if ! cert_valid; then
     exit 1
 fi
 
-sed "s/__DOMAIN__/${TLS_DOMAIN}/g" nginx/conf.d/tls.conf.template > "$TLS_CONF"
+# DEC-025: upstream hacia la EC2 secundaria (IP privada:8080). Vacío = sin secundaria.
+secondary_line=""
+if [ -n "${SECONDARY_API_UPSTREAM:-}" ]; then
+    secondary_line="server ${SECONDARY_API_UPSTREAM};"
+fi
+sed -e "s/__DOMAIN__/${TLS_DOMAIN}/g" -e "s|__SECONDARY_UPSTREAM__|${secondary_line}|g" \
+    nginx/conf.d/tls.conf.template > "$TLS_CONF"
 
 install -d /etc/letsencrypt/renewal-hooks/deploy
 rm -f /etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh

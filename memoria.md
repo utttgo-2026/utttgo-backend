@@ -20,6 +20,7 @@ credenciales.
 | DEC-020 | El puerto 22 permanece cerrado; el despliegue usa SSM y el presupuesto usa variable externa. | Resuelta |
 | DEC-021 | Los logs de la EC2 se publican con `awslogs` en CloudWatch. | Resuelta |
 | DEC-024 | Refresh de sesión, recuperación por enlace y verificación de correo son responsabilidad de Supabase Auth/SDK; el backend no añade rutas equivalentes sin ficha aprobada. | Resuelta documentalmente 2026-12-02; evidencia operativa de la aplicación móvil pendiente |
+| DEC-025 | **Propuesta** (2026-12-10): dos EC2 de la API (primaria con Nginx/TLS/Redis en `us-east-2a`, secundaria en `us-east-2b`), Redis compartido por IP privada con contraseña y SG solo entre nodos, y CD por SSM en ambas. Supera DEC-018 solo cuando se apruebe y se publique la constitución v2.9. Costo adicional no $0. | **Pendiente de aprobación**; código preparado en la rama `feat/multi-ec2-deployment` sin aplicar |
 
 ## Estado de fase 05
 
@@ -699,3 +700,12 @@ pendiente del cliente.
 - **Pendiente:** verificación contra Supabase real (staging, correo real), deep link del correo (documentado en guía §11, no implementado), y decisiones abiertas de la ficha.
 - **Riesgo:** el tiempo de respuesta puede revelar la existencia de la cuenta (Supabase envía correo solo a cuentas reales). Mismo cuerpo HTTP, timing no mitigado.
 - **Lección:** `RegistrationRequestSizeFilter` devuelve `413 REQUEST_TOO_LARGE`; `[RequestSizeLimit]` a secas produce `400 INVALID_REQUEST` del manejador global. Reutilizar el filtro existente da el contrato correcto.
+
+## Multi-EC2 preparado sin aplicar (DEC-025, 2026-12-10)
+
+- Rama `feat/multi-ec2-deployment`. Nada aplicado: `terraform apply`, `.env` de instancias y CD no se han ejecutado contra AWS.
+- Cambios: `api_node_count` (2 por defecto) con `moved` para conservar la EC2 actual como índice 0 y su EIP; secundaria en `us-east-2b`; SG 6379 y 8080 solo `self`; alarmas por instancia; `docker-compose.prod.yml` con Redis con `requirepass` publicado en `REDIS_BIND_IP`; `docker-compose.node2.yml` para la secundaria (1 réplica, publica 8080 en `NODE_BIND_IP`); Nginx con upstream `api` + `SECONDARY_API_UPSTREAM`; `deploy.sh` según `NODE_ROLE`; CD-1 recorre primaria y luego secundaria.
+- Antes de fusionar a `main` (el CD se dispara solo): (1) aprobar DEC-025 y publicar constitución v2.9; (2) `.env` de la primaria con `REDIS_PASSWORD`, `REDIS_BIND_IP`, `NODE_ROLE=primary`; (3) aplicar Terraform localmente por el propietario; (4) `.env` de la secundaria con `NODE_ROLE=secondary`, `NODE_BIND_IP`, `REDIS_PRIVATE_HOST`, `REDIS_PASSWORD` y `MONGODB_URI`; (5) añadir `SECONDARY_API_UPSTREAM` a la primaria.
+- Sin el paso 2, `deploy.sh` falla en `docker compose config` antes de tocar contenedores (fail-closed), y CD queda en rojo.
+- Riesgo abierto: Redis en la primaria es punto único; sin él, ambos nodos rechazan blacklist JWT y rate limit de `/auth` (§ 6.1). Sin verificar: `nginx -t` (Docker no corría en el equipo de preparación) y `terraform plan` contra la cuenta real.
+- Coste: una EC2 más y tráfico interno; la alerta de presupuesto tiene umbral 0 %, así que avisará en cuanto haya cargo.

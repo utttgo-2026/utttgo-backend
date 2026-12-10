@@ -105,6 +105,25 @@ resource "aws_security_group" "api" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  # Tráfico interno entre nodos API (DEC-025, pendiente de aprobación):
+  # Redis de la instancia primaria y la API directa de la secundaria. Solo el
+  # propio Security Group puede alcanzar estos puertos; ninguno sale a Internet.
+  ingress {
+    description = "Redis compartido entre nodos API (self)"
+    from_port   = 6379
+    to_port     = 6379
+    protocol    = "tcp"
+    self        = true
+  }
+
+  ingress {
+    description = "API privada: Nginx de la primaria hacia la secundaria (self)"
+    from_port   = 8080
+    to_port     = 8080
+    protocol    = "tcp"
+    self        = true
+  }
+
   egress {
     description = "All outbound"
     from_port   = 0
@@ -581,12 +600,19 @@ locals {
   EOT
 }
 
+# Índice 0 = primaria (conserva la EC2 actual, EIP y .env). Índice 1 = secundaria
+# en otra zona de disponibilidad. Ver bloques `moved` al final de este archivo.
 resource "aws_instance" "api" {
+  count = var.api_node_count
+
   ami                         = data.aws_ami.ubuntu_2404.id
   instance_type               = var.instance_type
   vpc_security_group_ids      = [aws_security_group.api.id]
   iam_instance_profile        = aws_iam_instance_profile.ec2.name
   associate_public_ip_address = true
+
+  # null en la primaria: no forzar reemplazo de la instancia existente.
+  availability_zone = count.index == 0 ? null : var.secondary_availability_zone
 
   metadata_options {
     http_tokens = "required"
@@ -605,7 +631,8 @@ resource "aws_instance" "api" {
   user_data = var.install_docker ? local.docker_bootstrap : null
 
   tags = {
-    Name = "${var.project_name}-${var.environment}-api"
+    Name = count.index == 0 ? "${var.project_name}-${var.environment}-api" : "${var.project_name}-${var.environment}-api-${count.index + 1}"
+    Role = count.index == 0 ? "primary" : "secondary"
   }
 
   lifecycle {
@@ -618,8 +645,9 @@ resource "aws_instance" "api" {
   }
 }
 
+# La EIP queda en la primaria (índice 0): la URL pública y el certificado TLS no cambian.
 resource "aws_eip" "api" {
-  instance = aws_instance.api.id
+  instance = aws_instance.api[0].id
   domain   = "vpc"
 }
 
@@ -759,13 +787,23 @@ resource "aws_budgets_budget" "zero_cost_guard" {
 # -----------------------------------------------------------------------------
 
 output "instance_id" {
-  description = "EC2 instance running the API containers."
-  value       = aws_instance.api.id
+  description = "EC2 primaria (Redis y Nginx públicos)."
+  value       = aws_instance.api[0].id
+}
+
+output "instance_ids" {
+  description = "Todas las EC2 de la API (primaria primero)."
+  value       = aws_instance.api[*].id
+}
+
+output "instance_private_ips" {
+  description = "IP privadas de las EC2 de la API: REDIS_PRIVATE_HOST y SECONDARY_API_UPSTREAM."
+  value       = aws_instance.api[*].private_ip
 }
 
 output "instance_public_ip" {
-  description = "Temporary public IP of the instance."
-  value       = aws_instance.api.public_ip
+  description = "Temporary public IP of the primary instance."
+  value       = aws_instance.api[0].public_ip
 }
 
 output "elastic_ip" {
@@ -808,4 +846,24 @@ output "ssm_document_names" {
   value = {
     deploy = aws_ssm_document.deploy.name
   }
+}
+
+# -----------------------------------------------------------------------------
+# Migración de direcciones: la instancia única pasa a ser el índice 0 sin
+# recrearla. Sin estos bloques, el plan destruiría la primaria actual.
+# -----------------------------------------------------------------------------
+
+moved {
+  from = aws_instance.api
+  to   = aws_instance.api[0]
+}
+
+moved {
+  from = aws_cloudwatch_metric_alarm.ec2_cpu_high
+  to   = aws_cloudwatch_metric_alarm.ec2_cpu_high[0]
+}
+
+moved {
+  from = aws_cloudwatch_metric_alarm.ec2_status_check_failed
+  to   = aws_cloudwatch_metric_alarm.ec2_status_check_failed[0]
 }

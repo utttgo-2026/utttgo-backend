@@ -216,7 +216,33 @@ ensure_swap
 API_IMAGE="${API_IMAGE:-ghcr.io/utttgo-2026/utttgo-api:$TARGET_SHA}"
 export API_IMAGE
 echo "Imagen a desplegar: $API_IMAGE"
-prod_compose=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
+
+# DEC-025: rol del nodo, definido en su .env (nunca en Git).
+#   primary   -> stack completo: Redis, Nginx, TLS y 2 réplicas de la API.
+#   secondary -> solo la API (1 réplica) apuntando al Redis de la primaria.
+env_value() {
+  sed -n "s/^$1=//p" "$DEPLOY_PATH/.env" 2>/dev/null | head -n 1 | tr -d "\"'\r"
+}
+NODE_ROLE="$(env_value NODE_ROLE)"
+NODE_ROLE="${NODE_ROLE:-primary}"
+case "$NODE_ROLE" in
+  primary)
+    replicas=2
+    prod_compose=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
+    api_services=()
+    ;;
+  secondary)
+    replicas=1
+    prod_compose=(docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.node2.yml)
+    api_services=(api)
+    ;;
+  *)
+    echo "NODE_ROLE inválido en .env: '$NODE_ROLE' (use primary|secondary)." >&2
+    exit 1
+    ;;
+esac
+echo "Rol del nodo: $NODE_ROLE ($replicas réplica(s) de la API)"
+
 # Check required settings before replacing containers; never render the environment.
 "${prod_compose[@]}" config --quiet
 
@@ -237,7 +263,12 @@ if [ -f "$DEPLOY_PATH/.env" ]; then
   [ -n "$_tls_email" ] && TLS_EMAIL="$_tls_email"
   export TLS_DOMAIN TLS_EMAIL
 fi
-docker compose pull --ignore-buildable redis nginx
+# DEC-025: IP privada:8080 de la secundaria para el upstream de Nginx (primaria).
+SECONDARY_API_UPSTREAM="$(env_value SECONDARY_API_UPSTREAM)"
+export SECONDARY_API_UPSTREAM
+if [ "$NODE_ROLE" = "primary" ]; then
+  docker compose pull --ignore-buildable redis nginx
+fi
 if ! docker compose pull api; then
   echo "No se pudo descargar $API_IMAGE. Si el paquete es privado, hay que autenticar GHCR en la instancia." >&2
   exit 1
@@ -259,7 +290,7 @@ for line in sys.stdin:
   echo "Revisar arranque de la API en CloudWatch Logs (grupo configurado, por defecto /utttgo/api/dev)." >&2
 }
 
-if ! "${prod_compose[@]}" up -d --no-build --remove-orphans --scale api=2; then
+if ! "${prod_compose[@]}" up -d --no-build --remove-orphans --scale "api=$replicas" ${api_services[@]+"${api_services[@]}"}; then
   report_startup_status
   exit 1
 fi
@@ -272,8 +303,8 @@ while [ "$(date +%s)" -lt "$deadline" ]; do
   # referencias a parametros del documento.
   total_replicas="$(docker compose ps -q api | wc -l | tr -d ' ')"
   healthy_replicas="$(docker compose ps --format json api 2>/dev/null | awk '/"Health":"healthy"/ { count++ } END { print count + 0 }')"
-  echo "Replicas: $healthy_replicas/$total_replicas sanas"
-  if [ "$total_replicas" = "2" ] && [ "$healthy_replicas" = "2" ]; then
+  echo "Replicas: $healthy_replicas/$total_replicas sanas (esperadas: $replicas)"
+  if [ "$total_replicas" = "$replicas" ] && [ "$healthy_replicas" = "$replicas" ]; then
     replicas_ok=1
     break
   fi
@@ -289,6 +320,20 @@ fi
 # Limpieza de imagenes huerfanos: el disco de la instancia es pequeño y cada
 # version anterior de la imagen se queda ocupando espacio.
 docker image prune -f >/dev/null 2>&1
+
+if [ "$NODE_ROLE" = "secondary" ]; then
+  # Secundaria: no hay Nginx ni TLS aquí. Se verifica la API por su IP privada
+  # (la misma que consume la primaria) y el Redis compartido a través de /health.
+  node_bind_ip="$(env_value NODE_BIND_IP)"
+  if ! health_code="$(curl -fsS -o /dev/null -w '%{http_code}' --max-time 10 "http://${node_bind_ip}:8080/health")"; then
+    echo "La secundaria no responde en http://${node_bind_ip}:8080/health; revisar Redis de la primaria y las credenciales." >&2
+    exit 1
+  fi
+  echo "Secundaria http://${node_bind_ip}:8080/health -> $health_code"
+  echo "SHA desplegado (git rev-parse HEAD): $(git -C "$DEPLOY_PATH" rev-parse HEAD)"
+  docker compose ps
+  exit 0
+fi
 
 # TLS (Let's Encrypt): si falla la emision, el stack se detiene para no dejar
 # un despliegue accesible solo por HTTP.
