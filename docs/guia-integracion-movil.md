@@ -945,3 +945,68 @@ Notes:
 - `pickupPoint` **sigue existiendo** en la respuesta del **pedido** (`POST /orders`, `GET /orders/{id}`): es el punto de recogida que ve el comprador. Solo cambió el nombre del campo del **perfil del vendedor**.
 - El `phone` del vendedor se guarda internamente como punto de recogida del pedido, así que el valor que el comprador ve en `pickupPoint` es el mismo `phone` que registró el vendedor.
 - El OpenAPI vivo (`GET /openapi/v1.json`) ya publica estos esquemas con sus respuestas reales (200/201/4xx/5xx) para las rutas de vendedores, catálogo, pedidos y admin.
+
+## 11. Recuperación de contraseña (forgot / reset)
+
+Ficha: `specs/bloque-2-funcionalidades/password-recovery/spec.md` (aprobada por el propietario el 2026-12-10). Son rutas públicas nuevas; no cambian login, register, refresh, logout ni me.
+
+### 11.1 Pedir el correo de recuperación
+
+`POST /api/v1/auth/forgot-password`
+
+```json
+{ "email": "alumno@uttt.edu.mx" }
+```
+
+- `200` siempre que el correo sea válido y no haya límite: `{"message":"Si el correo está registrado, recibirás instrucciones para restablecer tu contraseña."}`. El mismo cuerpo se devuelve exista o no la cuenta. **No** muestres "correo no registrado" en la app.
+- `400 VALIDATION_ERROR`: correo vacío o con formato inválido, o campos extra.
+- `429 RATE_LIMITED`: demasiados intentos para esa IP o ese correo (3 por correo cada 15 min). Muestra "intenta más tarde".
+- `503 AUTH_UNAVAILABLE`: el servicio no está disponible. Permite reintentar.
+
+### 11.2 Definir la nueva contraseña
+
+`POST /api/v1/auth/reset-password`
+
+```json
+{ "accessToken": "<access token de la sesión de recuperación>", "newPassword": "NuevaClave-2026" }
+```
+
+| Respuesta | Cuándo | Qué hace la app |
+|---|---|---|
+| `200` `{"message":"Contraseña actualizada. Inicia sesión de nuevo."}` | Contraseña cambiada | Lleva a la pantalla de inicio de sesión. No hay sesión nueva en esta respuesta |
+| `400 WEAK_PASSWORD` | Supabase considera la contraseña débil | Muestra que la contraseña no cumple los requisitos |
+| `400 VALIDATION_ERROR` | Contraseña vacía o solo espacios, token vacío, campos extra o misma contraseña | Muestra error de formulario |
+| `401 INVALID_RESET_TOKEN` | Enlace expirado, usado o inválido | Pide solicitar un enlace nuevo (`forgot-password`) |
+| `429 RATE_LIMITED` | Demasiados intentos desde esta IP | Reintentar más tarde |
+| `503 AUTH_UNAVAILABLE` | Servicio no disponible | Permite reintentar sin borrar el formulario |
+
+Tras un `200`, las sesiones del mismo usuario en otros dispositivos se cierran (logout global de Supabase, best-effort). Por eso la app debe pedir inicio de sesión de nuevo.
+
+### 11.3 Enlace del correo y deep link (no implementado en el backend)
+
+El backend **no** implementa el deep link. Lo que sí necesita la app:
+
+1. Configura en Supabase (proyecto de staging primero) la URL de redirección de la app, por ejemplo `utttgo://reset-password`, en la lista de URLs permitidas. Después define el mismo valor en `SUPABASE_PASSWORD_RESET_REDIRECT_URL` del backend. Si está vacía, Supabase usa su Site URL, y eso no lleva a la app.
+2. Con Expo, abre el enlace con `expo-linking` (`Linking.useURL()` o `Linking.addEventListener`) y lee el `access_token` del fragmento de la URL (`#access_token=...&type=recovery`). Verifica en Supabase el flujo que usa tu proyecto (implícito o PKCE). Este backend espera un **access token** en `reset-password`.
+3. No registres el enlace completo ni el token en consola, analytics ni almacenamiento persistente. Úsalo una vez y descártalo.
+
+Esta parte no se ha verificado con un proyecto Supabase real; antes de desplegarla, valida la plantilla de correo y la redirección en staging.
+
+### 11.4 Probarlo en Expo y Supabase
+
+1. Configura `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_PASSWORD_RESET_REDIRECT_URL` (opcional) en el `.env` local del backend, sin valores reales en Git.
+2. Levanta el backend (`dotnet run --project src/UTTTGO.Api/UTTTGO.Api.csproj`) o usa el entorno de staging.
+3. Solicita recuperación desde la app o con curl:
+
+```powershell
+curl.exe -s -X POST http://localhost:5000/api/v1/auth/forgot-password -H "Content-Type: application/json" -d "{\"email\":\"alumno@uttt.edu.mx\"}"
+```
+
+4. Abre el correo de prueba, toma el token del enlace y llama a `reset-password`. Compara con la tabla de §11.2.
+5. Comprueba que `forgot-password` responde igual con un correo que no existe.
+
+## 12. Límites conocidos de la recuperación
+
+- Sin reglas locales de complejidad: el backend delega en Supabase y devuelve `WEAK_PASSWORD`.
+- Tiempo de respuesta: un correo registrado puede tardar algo más que uno no registrado (Supabase envía correo solo al primero). La respuesta HTTP es idéntica.
+- Sin Redis real en la CI local: la prueba de rate limit por correo (`PasswordRecoveryRateLimitTests`) necesita Docker.

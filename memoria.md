@@ -683,3 +683,19 @@ pendiente del cliente.
 - **Pendiente:** escenario SP-05 (validación de `page`/`pageSize`) sin prueba dedicada; verificación con MongoDB real en CI sin ejecutar.
 - **Cifras de pruebas:** la cifra de 498 unitarias corresponde al PR de reseñas, no al estado actual. La última ejecución local registrada (2026-12-09, tras el cambio de hasReview) fue 504/504. El total de 1.020 (439 unitarias + 351 integración + 230 seguridad) es el corte del 2026-12-06 con Docker; no se ha recalculado desde entonces.
 - **Fuera de alcance de esta rama:** `docs/evaluation/EVIDENCE.md` (línea 88) sigue diciendo que no hay ficha para esta ruta; debe actualizarse en otra rama.
+
+## Recuperación de contraseña por correo (2026-12-10)
+
+- Rama `feat/password-recovery` desde `origin/main` (`b594e9f`). Cambio **aditivo**: 0 líneas eliminadas en código y snapshot; no se modifica login, register, logout, refresh, me ni `SupabaseAuthClient`.
+- **Ficha** `specs/bloque-2-funcionalidades/password-recovery/` **APROBADA por autorización explícita del propietario el 2026-12-10**, para esta entrega con plazo de horas. No pasó revisión formal del equipo; confirmar.
+- **Añadido:** `POST /api/v1/auth/forgot-password` (siempre `200` con mensaje genérico si no hay límite ni fallo; `429`/`503` fail-closed) y `POST /api/v1/auth/reset-password` (`200`, `400 WEAK_PASSWORD`/`VALIDATION_ERROR`, `401 INVALID_RESET_TOKEN`, `429`, `503`).
+- **Decisión:** cliente Supabase propio (`SupabasePasswordRecoveryClient`) para `recover` y `user`, en lugar de reutilizar `SupabaseAuthClient` (su `Endpoint` es privado y la regla de no tocar código existente lo impide).
+- **Decisión:** tras un reset exitoso se llama al logout global de Supabase con el mismo token (adaptador existente `ISupabaseSessionRevoker`), best-effort. Pendiente confirmar que cerrar las demás sesiones es lo deseado.
+- **Hallazgo:** `RegisterRequestValidator` **no tiene reglas de complejidad** (solo `NotEmpty`). La complejidad la aplica Supabase (`weak_password`). El reset sigue la misma regla y no se "reutiliza" un validador de complejidad que no existe.
+- **Configuración:** `SUPABASE_PASSWORD_RESET_REDIRECT_URL` vacía por defecto (Site URL de Supabase), añadida a `.env.example`. `docker-compose` no la lista explícitamente; sin ella el arranque no falla.
+- **Rate limit:** políticas nuevas `AuthRecoveryIp` (10/900 s) y `AuthRecoveryEmail` (3/900 s) en `RateLimitingOptions` y `appsettings.json`. `RedisRateLimiter` lanza si una política falta, así que la configuración es obligatoria.
+- **Snapshot OpenAPI** regenerado (`UTTTGO_WRITE_OPENAPI_SNAPSHOT=1`): 95 adiciones, 0 eliminaciones.
+- **Pruebas:** unitarias 538/538 (34 de recuperación). Integración: 20 de recuperación pasan; la suite completa tiene 57 fallos, todos Testcontainers/Docker, entre ellos la nueva `PasswordRecoveryRateLimitTests`. Seguridad: 225 pasan; 18 fallos Docker (igual que la línea base).
+- **Pendiente:** verificación contra Supabase real (staging, correo real), deep link del correo (documentado en guía §11, no implementado), y decisiones abiertas de la ficha.
+- **Riesgo:** el tiempo de respuesta puede revelar la existencia de la cuenta (Supabase envía correo solo a cuentas reales). Mismo cuerpo HTTP, timing no mitigado.
+- **Lección:** `RegistrationRequestSizeFilter` devuelve `413 REQUEST_TOO_LARGE`; `[RequestSizeLimit]` a secas produce `400 INVALID_REQUEST` del manejador global. Reutilizar el filtro existente da el contrato correcto.

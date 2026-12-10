@@ -22,6 +22,8 @@ public sealed class RateLimitingOptions
     public RateLimitPolicy AuthLoginIp { get; set; } = new();
     public RateLimitPolicy AuthLoginEmail { get; set; } = new();
     public RateLimitPolicy AuthRefreshIp { get; set; } = new();
+    public RateLimitPolicy AuthRecoveryIp { get; set; } = new();
+    public RateLimitPolicy AuthRecoveryEmail { get; set; } = new();
     public RateLimitPolicy PublicSeller { get; set; } = new();
     public RateLimitPolicy AdminUsers { get; set; } = new();
     public RateLimitPolicy AdminUserStatus { get; set; } = new();
@@ -82,6 +84,8 @@ public sealed class RedisRateLimiter(IServiceProvider services, IOptionsMonitor<
                 "auth-login-ip" => policies.AuthLoginIp,
                 "auth-login-email" => policies.AuthLoginEmail,
                 "auth-refresh-ip" => policies.AuthRefreshIp,
+                "auth-recovery-ip" => policies.AuthRecoveryIp,
+                "auth-recovery-email" => policies.AuthRecoveryEmail,
                 "public-seller" => policies.PublicSeller,
                 "admin-users" => policies.AdminUsers,
                 "admin-user-status" => policies.AdminUserStatus,

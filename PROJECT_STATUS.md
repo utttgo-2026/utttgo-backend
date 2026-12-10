@@ -108,6 +108,8 @@ Las rutas se derivan de los atributos de los controladores y de `Program.cs`. La
 |---|---|---|---|---|
 | POST | `/api/v1/auth/register` | Público | `202` genérico; `400`/`413`/`422`/`429`/`503` | Supabase signup + perfil local en Atlas + rate limit en Redis. |
 | POST | `/api/v1/auth/login` | Público | `200` (`accessToken`, `expiresIn`, `tokenType`, `user`); `400`/`401`/`429`/`503` | Supabase password grant + confirmación + perfil en Atlas + blacklist/rate limit en Redis. |
+| POST | `/api/v1/auth/forgot-password` | Público | `200` genérico (igual exista o no la cuenta); `400`/`413`/`429`/`503` | Ficha `password-recovery` (aprobada por el propietario 2026-12-10). Supabase `recover` + rate limit por IP y correo en Redis. Sin deep link en backend. |
+| POST | `/api/v1/auth/reset-password` | Público | `200` (`message`, sin sesión); `400` `WEAK_PASSWORD`/`VALIDATION_ERROR`, `401` `INVALID_RESET_TOKEN`, `413`/`429`/`503` | Ficha `password-recovery`. Supabase `PUT /auth/v1/user` con el access token; logout global best-effort tras éxito. |
 | GET | `/api/v1/auth/me` | Bearer | `200` (`id`, `email`, `displayName`, `roles`, `accountStatus`); `401`/`404`/`503` | JWT validado (firma/issuer/audience/expiración) + `revoked:{jti}` en Redis + perfil en Atlas. |
 | GET | `/api/v1/users/me` | Bearer | `200` (`id`, `displayName`, `email`, `phone`, `avatarUrl`, `roles`); `401`/`503` | Sesión + Atlas + Media para activos aprobados propios. |
 | PATCH | `/api/v1/users/me` | Bearer | `200` perfil propio; `400`/`401`/`409`/`503` | Sesión + CAS por `version` en Atlas. Solo `displayName`/`phone`. |

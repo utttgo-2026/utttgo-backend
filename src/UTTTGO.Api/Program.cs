@@ -210,6 +210,14 @@ builder.Services.AddSingleton<IJwtRevocationStore, RedisJwtRevocationStore>();
 builder.Services.AddSingleton<IExplicitReauthenticationStore, RedisExplicitReauthenticationStore>();
 builder.Services.AddScoped<IValidatedJwtSubjectReader, ValidatedJwtSubjectReader>();
 builder.Services.AddScoped<ISupabaseSessionIdentity>(services => services.GetRequiredService<SupabaseAuthClient>());
+builder.Services.Configure<PasswordRecoveryOptions>(options =>
+    options.RedirectUrl = builder.Configuration["SUPABASE_PASSWORD_RESET_REDIRECT_URL"]);
+builder.Services.AddHttpClient<ISupabasePasswordRecovery, SupabasePasswordRecoveryClient>(client => client.Timeout = TimeSpan.FromSeconds(10))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<IPasswordRecoveryRateLimitGate, RedisPasswordRecoveryRateLimitGate>();
+builder.Services.AddScoped<IPasswordRecoveryService, PasswordRecoveryService>();
+builder.Services.AddScoped<IValidator<ForgotPasswordRequest>, ForgotPasswordRequestValidator>();
+builder.Services.AddScoped<IValidator<ResetPasswordRequest>, ResetPasswordRequestValidator>();
 builder.Services.AddScoped<IAdminUsersService, AdminUsersService>();
 builder.Services.AddScoped<IAdminUserStatusService, AdminUserStatusService>();
 builder.Services.AddScoped<IValidator<AdminUserStatusRequest>, AdminUserStatusRequestValidator>();
