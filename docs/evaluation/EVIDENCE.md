@@ -85,7 +85,7 @@ y, señaladas aparte, las dos rutas operativas no incluidas en ese JSON.
 | `/api/v1/products` | GET, POST | `api-011-list-products`, `api-013-create-product` | Sí |
 | `/api/v1/products/{productId}` | GET, PATCH | `api-012-product-detail`, `api-014-update-product` | Sí |
 | `/api/v1/products/{productId}/availability` | PATCH | `api-015-product-availability` | Sí |
-| `/api/v1/sellers/me/products` | GET | No se encontró ficha específica | No |
+| `/api/v1/sellers/me/products` | GET | `seller-own-products` (ruta adicional, aprobada 2026-12-09) | Sí; ruta adicional fuera del inventario de 42 fichas |
 | `/api/v1/admin/users` | GET | `api-039-list-users` | Sí |
 | `/api/v1/admin/users/{userId}/status` | PATCH | `api-040-update-user-status` | Sí |
 | `/api/v1/admin/reports/weekly` | GET | `api-042-weekly-reports` | Sí |

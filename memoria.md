@@ -674,3 +674,12 @@ pendiente del cliente.
 - **Métricas:** `averageRating` y `totalReviews` no están guardados en `sellers` ni en `products`. Se calculan en cada lectura desde `reviews` filtrando `APPROVED`, así que la moderación ya se refleja en vendedor y detalle de producto. La única copia que puede quedar desfasada es la caché Redis del listado de productos (TTL 60 s), que incluye `ratingAverage`. Corrección: `ModerateReviewService` y `CreateReviewService` invalidan esa caché tras cada cambio con éxito.
 - **Pruebas:** unitarias 504/504. Integración y seguridad: solo fallan los tests que requieren Docker (56 y 18, igual que antes del cambio).
 - **Snapshot OpenAPI** regenerado: `/orders/mine` pasa a `BuyerOrderListResponse` y `OrderResponse` añade `hasReview`.
+
+## Cierre documental del backend: ficha de "Mis productos" (2026-12-09)
+
+- Rama `docs/close-backend-specs` desde `origin/main` (`c344786`). Solo documentación: ningún archivo de código fuente, OpenAPI ni configuración cambia.
+- **Añadido:** ficha `specs/bloque-2-funcionalidades/seller-own-products/` (APROBADA por el propietario, 2026-12-09) para `GET /api/v1/sellers/me/products`. La ruta no figura en el inventario de 42 fichas; se documenta como ruta adicional según AGENTS.md §4.
+- **Comportamiento documentado tal como está en el código:** excluye solo productos `Deleted` (incluye `Paused`); orden `createdAt` descendente; usa el gate de **escritura** `catalog-write`, no uno de lectura (decisión abierta en la ficha).
+- **Pendiente:** escenario SP-05 (validación de `page`/`pageSize`) sin prueba dedicada; verificación con MongoDB real en CI sin ejecutar.
+- **Cifras de pruebas:** la cifra de 498 unitarias corresponde al PR de reseñas, no al estado actual. La última ejecución local registrada (2026-12-09, tras el cambio de hasReview) fue 504/504. El total de 1.020 (439 unitarias + 351 integración + 230 seguridad) es el corte del 2026-12-06 con Docker; no se ha recalculado desde entonces.
+- **Fuera de alcance de esta rama:** `docs/evaluation/EVIDENCE.md` (línea 88) sigue diciendo que no hay ficha para esta ruta; debe actualizarse en otra rama.
