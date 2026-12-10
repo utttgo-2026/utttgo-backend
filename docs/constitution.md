@@ -1,5 +1,6 @@
 # constitution.md — Backend UTTT-GO
-> Versión 2.8 · Archivo raíz de la metodología Spec-Driven Development
+> Versión 2.10 · Archivo raíz de la metodología Spec-Driven Development
+> v2.10: DEC-025 aprobada por el propietario (2026-12-10): hasta dos instancias EC2 de la API (primaria con Nginx/TLS/Redis y 2 réplicas; secundaria con 1 réplica), Redis compartido por IP privada con contraseña y Security Group limitado a sí mismo. Supera a DEC-018 en el número de instancias y en el costo $0. Mantiene nube, stack y reglas de negocio.
 > DEC-024: Supabase emite las credenciales. Identity media la renovación para Expo Go según la excepción aprobada; recuperación por enlace y verificación de correo siguen en Supabase.
 > v2.7: la imagen de la API se construye en GitHub Actions y se publica en GHCR con el tag del commit; la EC2 solo descarga y levanta contenedores (`docker compose pull api && docker compose up -d --no-build`).
 > v2.7: DEC-022: la imagen de la API se construye en GitHub Actions y se publica en GHCR con el tag del commit; la EC2 solo descarga y levanta contenedores (`docker compose pull api && docker compose up -d --no-build`). Motivo: el build de .NET en la t3.micro (1 vCPU / 1 GiB) tardaba ~29-45 min y el run de CD 44255395753 se canceló por timeout, dejando el stack caído. No cambia nube, stack, contratos API ni reglas de negocio.
@@ -33,12 +34,12 @@
 | Runtime / Framework | .NET 10 + ASP.NET Core | 10 LTS | Minimal API o Controllers según módulo |
 | Arquitectura | Monolito Modular | — | Un solo despliegue, módulos con fronteras estrictas (§ 4) |
 | Nube | Amazon AWS | — | Proveedor cloud autorizado (DEC-018 resuelta en v2.4); región `us-east-2` |
-| Cómputo | EC2 t3.micro (Ubuntu 24.04 LTS) + Docker Compose | — | Una instancia física; escalabilidad académica con 2 réplicas Compose (DEC-018) |
+| Cómputo | EC2 t3.micro (Ubuntu 24.04 LTS) + Docker Compose | — | Primaria (us-east-2b) con 2 réplicas Compose y secundaria (us-east-2a) con 1 réplica, ambas en la API (DEC-025, v2.10); antes, una sola instancia (DEC-018) |
 | Balanceo | Nginx en la instancia + Elastic IP | — | Obligatorio: la API debe ser stateless; requisitos § 15 del PDF académico |
 | IaC | Terraform | 1.9+ | Toda la infraestructura AWS en `infra/terraform` |
 | Base de datos | MongoDB Atlas (NoSQL) | 7.x | Driver oficial `MongoDB.Driver`; TLS en entornos no locales |
 | Autenticación | Supabase Auth | Managed | JWT firmados por Supabase; roles en perfil local |
-| Redis | Redis (contenedor Docker en la instancia) | 7.x | Caché + Rate Limit distribuido + Blacklist JWT; MVP costo $0 (sin ElastiCache) |
+| Redis | Redis (contenedor Docker en la primaria, compartido con la secundaria por IP privada y contraseña) | 7.x | Caché + Rate Limit distribuido + Blacklist JWT; sin ElastiCache (DEC-025, v2.10) |
 | Tiempo real | SignalR | Incluido en ASP.NET Core 10 | Requiere backplane por el balanceador (§ 10) |
 | Almacenamiento de imágenes | Amazon S3 + URLs presignadas | S3 API | Bucket **privado**; presigned PUT/GET generadas **solo** por el backend |
 | Moderación de contenido | Amazon Rekognition API | API AWS | Moderación previa a la publicación de imágenes; llamada desde el backend con la identidad AWS del entorno |
@@ -159,8 +160,9 @@ Estas reglas son **duras**: ninguna `spec.md`, `plan.md` ni implementación pued
 
 ## 9. Infraestructura, despliegue e IaC
 
-- **Una sola instancia EC2 t3.micro** (Ubuntu 24.04 LTS) con **Elastic IP fija**; costo $0 garantizado dentro del Free Tier (750 h/mes). Región obligatoria: `us-east-2`.
-- **Escalabilidad académica**: dentro de la instancia, **Docker Compose** levanta **2 réplicas del contenedor de la API** detrás de **Nginx** como balanceador local («balanceador o similar» del PDF académico § 13). Sin ALB ni Auto Scaling Groups (UNA instancia externa).
+- **Hasta dos instancias EC2 t3.micro** (Ubuntu 24.04 LTS) con **Elastic IP fija** en la primaria (DEC-025, v2.10). La **primaria** (`us-east-2b`, `Role=primary`) ejecuta Nginx con TLS, Redis y 2 réplicas de la API; la **secundaria** (`us-east-2a`, `Role=secondary`) ejecuta 1 réplica de la API y usa el Redis de la primaria por IP privada. Región obligatoria: `us-east-2`. El costo ya **no es $0 garantizado**: la alerta de presupuesto vigila cualquier cargo.
+- **Escalabilidad académica**: dentro de cada instancia, **Docker Compose** levanta réplicas del contenedor de la API; **Nginx en la primaria** las balancea junto con la IP privada de la secundaria («balanceador o similar» del PDF académico § 13). Sin ALB ni Auto Scaling Groups.
+- **Redis compartido** (DEC-025): publicado solo en la IP privada de la primaria, con `requirepass`; el Security Group admite 6379 y 8080 únicamente desde sí mismo. Redis es un punto único: sin él, ambos nodos fallan cerrados en blacklist JWT y rate limit de `/auth` (§ 6.1).
 - La API es **stateless**; cualquier estado efímero va a Redis (contenedor del mismo `docker-compose.yml`).
 - **SignalR requiere backplane** (backplane Redis contenerizado) para funcionar con múltiples réplicas detrás del Nginx.
 - **Terraform** declara toda la infraestructura en `infra/terraform`: EC2 + EIP, Security Group (**80/443; el 22 permanece CERRADO**), bucket S3 privado (Block Public Access y **CORS con lista estricta de orígenes, vacía por defecto**), rol/Instance Profile IAM (CloudWatch Logs y SSM), log group, documento SSM de despliegue y Budget de costo con alerta. Sin secretos en el código Terraform.
@@ -289,6 +291,7 @@ Ninguna tarea se marca completada sin pruebas ejecutadas.
 | DEC-022 | Construcción y suministro firmado de la imagen en CI | **Resuelta en v2.7** (propietario de producto, 2026-11-18; endurecida en esta tarea): la imagen de la API se **construye en GitHub Actions**, se publica en **GHCR** solo con tags inmutables por SHA y SemVer, incluye provenance/SBOM de BuildKit y se firma con Cosign keyless. La EC2 despliega la referencia por digest (`ghcr.io/utttgo-2026/utttgo-api@sha256:...`) y **no** usa `latest`. No cambia nube, stack, contratos API ni reglas de negocio. |
 | DEC-023 | Autenticación OIDC de GitHub Actions | **Preparada en v2.8** (autorización del propietario, 2026-12-02): Terraform declara el proveedor OIDC `token.actions.githubusercontent.com` y un rol limitado a `AWS-RunShellScript`, instancias con tags `Project`/`Environment`, `GetCommandInvocation`, `DescribeInstances` y lectura del log group. CD-1 usa `role-to-assume` desde la variable GitHub `AWS_DEPLOY_ROLE_ARN`; el usuario IAM con claves permanece como fallback hasta validación productiva. |
 | DEC-024 | Renovación móvil y recuperación de contraseña | Excepción aprobada para Expo Go: Supabase emite las credenciales; Identity media login, refresh rotatorio de un uso y logout local/remoto de la familia móvil. Redis limita la sesión a 30 días absolutos y 7 de inactividad. Ver [ficha](../specs/bloque-2-funcionalidades/mobile-session-refresh/spec.md). Recuperación por enlace y verificación de correo siguen en Supabase. |
+| DEC-025 | Segunda instancia EC2 de la API y Redis compartido | **Resuelta en v2.10** (propietario de producto, 2026-12-10): hasta dos EC2 en `us-east-2` (primaria `us-east-2b` con EIP, Nginx/TLS, Redis y 2 réplicas; secundaria `us-east-2a` con 1 réplica); Redis de la primaria con contraseña, publicado solo en IP privada y accesible solo desde el Security Group; CD-1 despliega primero la primaria y luego la secundaria por SSM con verificación `/health`. Instancia `t3.micro` por defecto para no recrear la primaria. Supera a DEC-018 en número de instancias y en costo $0. No modifica nube, stack, contratos API ni reglas de negocio. La aplicación de Terraform y la configuración de `.env` las ejecuta el propietario. |
 
 ### 16.2 Detalles pendientes de diseño (sin reabrir decisiones funcionales)
 
@@ -333,6 +336,7 @@ Las cinco decisiones confirmadas por el equipo sustituyen las premisas de produc
 | 2.7 | 2026-11-18 | DEC-022: la imagen de la API se construye en GitHub Actions y se publica en GHCR con el tag del commit; la EC2 solo descarga y levanta contenedores (`pull` + `up -d --no-build`), con swap de 2 GB, `flock` de despliegue y `docker image prune` en la instancia. Motivo: el build de .NET en la t3.micro agotaba el tiempo del job de CD (run 44255395753 cancelado por timeout). Actualiza § 16.1. Sin cambios de nube, stack, contratos API ni reglas de negocio. |
 | 2.8 | 2026-12-02 | DEC-023: preparación de OIDC de GitHub Actions para CD-1, trust policy por repositorio/rama/environment, permisos SSM mínimos y variable GitHub `AWS_DEPLOY_ROLE_ARN`; fallback IAM conservado hasta validación productiva. |
 | 2.9 | 2026-12-02 | DEC-024: refresh y recuperación de contraseña delegados a Supabase Auth/SDK; no se añade endpoint backend sin ficha aprobada. |
+| 2.10 | 2026-12-10 | DEC-025 aprobada: hasta dos EC2 de la API (primaria y secundaria), Redis compartido por IP privada con contraseña, SG limitado a sí mismo y CD por SSM en ambas. Actualiza encabezado, § 2 (Cómputo, Redis), § 9 y § 16. Supera a DEC-018 en número de instancias y en costo $0. Sin cambios de nube, stack, contratos API ni reglas de negocio. |
 
 ---
 

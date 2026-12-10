@@ -1,3 +1,15 @@
+# DEC-025: balanceo entre las réplicas locales (nombre `api`, resuelto por el
+# DNS de Docker y actualizado con `resolve`) y la EC2 secundaria. El marcador
+# de la secundaria (ver abajo) lo rellena scripts/tls/provision-tls.sh desde
+# SECONDARY_API_UPSTREAM (IP privada:8080); vacío = solo réplicas locales.
+resolver 127.0.0.11 valid=30s ipv6=off;
+
+upstream utttgo_api {
+    zone utttgo_api 64k;
+    server api:8080 resolve;
+    __SECONDARY_UPSTREAM__
+}
+
 server {
     listen 80;
     listen [::]:80;
@@ -32,10 +44,7 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 
     location / {
-        resolver 127.0.0.11 valid=30s ipv6=off;
-        set $api_upstream api:8080;
-
-        proxy_pass http://$api_upstream$request_uri;
+        proxy_pass http://utttgo_api$request_uri;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;

@@ -61,6 +61,8 @@ La auditoría de `JWT_SECRET` no encontró referencias en `infra/ssm/` ni en `sc
 
 ## 1. Stack, estructura y despliegue
 
+> **Multi-EC2 (DEC-025, aprobada en constitución v2.10 el 2026-12-10):** el código para dos instancias está en la rama `feat/multi-ec2-deployment` (PR #109). **Terraform y los `.env` aún no se han aplicado**; hasta que el propietario lo haga, la infraestructura desplegada sigue siendo una sola EC2 (DEC-018). Cuando se aplique, la primaria (`Role=primary`, `us-east-2b`) conserva la EIP, Nginx, TLS, Redis y 2 réplicas; la secundaria (`Role=secondary`, `us-east-2a`) corre 1 réplica de la API y usa el Redis de la primaria por IP privada con contraseña (`REDIS_PASSWORD`). El Security Group permite 6379 y 8080 solo entre nodos. MongoDB Atlas es compartido. El balanceo es Nginx en la primaria: `api` (sus réplicas locales) más la IP privada de la secundaria. Es **alta disponibilidad parcial**: si la primaria cae, la URL pública cae con ella, y Redis sigue siendo punto único. Un despliegue por SSM recorre primero la primaria y después la secundaria.
+
 | Elemento | Estado real |
 |---|---|
 | Runtime | .NET 10 con SDK **10.0.400 (estable, no preview)**, C# 14, ASP.NET Core 10, monolito modular en un único proyecto API. |
