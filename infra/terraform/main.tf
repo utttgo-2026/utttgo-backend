@@ -1,6 +1,6 @@
 # =============================================================================
 # UTTT-GO Backend — main.tf (AWS Free Tier, constitución v2.6 / DEC-018/020/021)
-# Alcance: una EC2 t3.micro + EIP, SG 80/443 (22 cerrado), S3 privado con CORS
+# Alcance: hasta dos EC2 t3.micro (primaria con EIP, secundaria en otra AZ; DEC-025), SG 80/443 (22 cerrado), S3 privado con CORS
 # estricto, Instance Profile con CloudWatch Logs y SSM, log group, alarms/SNS y Budget $0.
 # Sin ALB/ASG/ElastiCache/RDS a propósito. Sin secretos en este código.
 # =============================================================================
@@ -580,7 +580,7 @@ resource "aws_ssm_document" "deploy" {
 }
 
 # -----------------------------------------------------------------------------
-# Compute: one t3.micro with Elastic IP, IMDSv2 and Docker bootstrap
+# Compute: t3.micro instances (primary with Elastic IP, secondary in another AZ; DEC-025), IMDSv2 and Docker bootstrap
 # -----------------------------------------------------------------------------
 
 resource "aws_cloudwatch_log_group" "app" {

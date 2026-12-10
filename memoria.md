@@ -20,7 +20,7 @@ credenciales.
 | DEC-020 | El puerto 22 permanece cerrado; el despliegue usa SSM y el presupuesto usa variable externa. | Resuelta |
 | DEC-021 | Los logs de la EC2 se publican con `awslogs` en CloudWatch. | Resuelta |
 | DEC-024 | Refresh de sesión, recuperación por enlace y verificación de correo son responsabilidad de Supabase Auth/SDK; el backend no añade rutas equivalentes sin ficha aprobada. | Resuelta documentalmente 2026-12-02; evidencia operativa de la aplicación móvil pendiente |
-| DEC-025 | Dos EC2 de la API (primaria con Nginx/TLS/Redis en `us-east-2b`, secundaria en `us-east-2a`), Redis compartido por IP privada con contraseña, SG solo entre nodos y CD por SSM en ambas. `t3.micro` por defecto. Supera DEC-018 en instancias y costo $0. | Resuelta en constitución v2.10 (propietario, 2026-12-10); aplicación de Terraform y `.env` pendiente del propietario |
+| DEC-025 | Dos EC2 de la API: primaria `i-0394b36c6c435e08d` (`us-east-2b`, EIP `3.129.142.54`, Nginx/TLS, Redis, 2 réplicas) y secundaria `i-0c4781c714ac72be4` (`us-east-2a`, 1 réplica). Redis compartido por IP privada con contraseña; SG 6379/8080 solo entre nodos; CD por SSM en ambas. `t3.micro`. Supera DEC-018 en instancias y costo $0. | Resuelta en constitución v2.10 (propietario, 2026-12-10). **Aplicada y verificada en producción 2026-12-10**: PR #109 fusionado (`aef70bb`), CD run `48668253179` en verde, `/health` 200 público e interno, balanceo confirmado en access log. Ver `PROJECT_STATUS.md` § 4.3 |
 
 ## Estado de fase 05
 
@@ -701,11 +701,14 @@ pendiente del cliente.
 - **Riesgo:** el tiempo de respuesta puede revelar la existencia de la cuenta (Supabase envía correo solo a cuentas reales). Mismo cuerpo HTTP, timing no mitigado.
 - **Lección:** `RegistrationRequestSizeFilter` devuelve `413 REQUEST_TOO_LARGE`; `[RequestSizeLimit]` a secas produce `400 INVALID_REQUEST` del manejador global. Reutilizar el filtro existente da el contrato correcto.
 
-## Multi-EC2 preparado y DEC-025 aprobada (2026-12-10)
+## Multi-EC2 aplicado y verificado (DEC-025, 2026-12-10)
 
-- Rama `feat/multi-ec2-deployment`. Nada aplicado: `terraform apply`, `.env` de instancias y CD no se han ejecutado contra AWS.
-- Cambios: `api_node_count` (2 por defecto) con `moved` para conservar la EC2 actual como índice 0 y su EIP; secundaria en `us-east-2a`; SG 6379 y 8080 solo `self`; alarmas por instancia; `docker-compose.prod.yml` con Redis con `requirepass` publicado en `REDIS_BIND_IP`; `docker-compose.node2.yml` para la secundaria (1 réplica, publica 8080 en `NODE_BIND_IP`); Nginx con upstream `api` + `SECONDARY_API_UPSTREAM`; `deploy.sh` según `NODE_ROLE`; CD-1 recorre primaria y luego secundaria.
-- DEC-025 aprobada por el propietario; constitución v2.10. Antes de fusionar a `main` (el CD se dispara solo): (1) `.env` de la primaria con `REDIS_PASSWORD`, `REDIS_BIND_IP`, `NODE_ROLE=primary`; (3) aplicar Terraform localmente por el propietario; (4) `.env` de la secundaria con `NODE_ROLE=secondary`, `NODE_BIND_IP`, `REDIS_PRIVATE_HOST`, `REDIS_PASSWORD` y `MONGODB_URI`; (5) añadir `SECONDARY_API_UPSTREAM` a la primaria.
-- Sin el paso 2, `deploy.sh` falla en `docker compose config` antes de tocar contenedores (fail-closed), y CD queda en rojo.
-- Riesgo abierto: Redis en la primaria es punto único; sin él, ambos nodos rechazan blacklist JWT y rate limit de `/auth` (§ 6.1). Sin verificar: `nginx -t` (Docker no corría en el equipo de preparación) y `terraform plan` contra la cuenta real.
-- Coste: una EC2 más y tráfico interno; la alerta de presupuesto tiene umbral 0 %, así que avisará en cuanto haya cargo.
+- Terraform aplicado con plan revisado: `3 to add, 3 to change, 0 to destroy`. La primaria solo ganó el tag `Role`; no se recreó. Estado local; backend `local` temporal, ya borrado. Copia del estado: `infra/terraform/terraform.tfstate.bak-manual` (local, ignorado por Git).
+- Zonas: la primaria real está en `us-east-2b` (el diseño inicial la asumió en 2a). La secundaria se puso en `us-east-2a`. Corregido en `variables.tf` y en la documentación (commit `7fb26c3`).
+- `.env` configurados por SSM: primaria con `REDIS_PASSWORD`, `REDIS_BIND_IP`, `NODE_ROLE=primary` y `SECONDARY_API_UPSTREAM`; secundaria con credenciales base copiadas de la primaria más `NODE_ROLE=secondary`, `NODE_BIND_IP`, `REDIS_PRIVATE_HOST` y la misma contraseña. Permisos 600. El secreto transitó por parámetros de SSM, que quedan en su historial de comandos.
+- La secundaria clonó el repo antes de escribir su `.env`, porque `deploy.sh` no clona sobre un directorio con archivos.
+- PR #109 fusionado. CD run `48668253179` en verde: primaria 2/2 réplicas sanas, secundaria 1/1; ambas en `aef70bb`.
+- Verificado: `/health` público 200 con MongoDB y Redis Healthy; `/health` interno de la secundaria 200; Redis rechaza conexión sin credenciales (`NOAUTH`); Nginx reparte entre la secundaria y las réplicas locales (access log).
+- **Limitaciones declaradas**: la primaria es punto único de entrada, de Redis y de la URL pública; el estado de Terraform es local (el backend S3 no existe); el coste ya no es $0.
+- **Discrepancia del CD**: el `deployed_sha` que imprime el log es un hash de 40 caracteres extraído de la salida SSM y no el commit (`13517663…` en lugar de `aef70bb`). El SHA real es el `git rev-parse HEAD` de cada nodo. Pendiente de corregir en `cd-deploy.yml`.
+- Pendiente: reconciliar `specs/cross-cutting/infra-aws-free-tier/spec.md` y `specs/cross-cutting/ci-cd-devsecops/plan.md`, que aún describen una sola EC2 (SDD: las fichas se concilian al cerrar la fase).
