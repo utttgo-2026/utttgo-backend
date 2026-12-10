@@ -41,7 +41,7 @@ variable "api_node_count" {
 variable "secondary_availability_zone" {
   description = "Zona de disponibilidad de la EC2 secundaria (la primaria conserva su zona actual)."
   type        = string
-  default     = "us-east-2b"
+  default     = "us-east-2a"
 }
 
 variable "instance_type" {
