@@ -41,7 +41,7 @@ Reglas de negocio del MVP:
 | Moderación de contenido | Amazon Rekognition |
 | Notificaciones push | Firebase Cloud Messaging (FCM) |
 | Tiempo real | SignalR con backplane de Redis |
-| Infraestructura | AWS: EC2 t3.micro + Elastic IP + Nginx (2 réplicas Docker Compose) · Terraform |
+| Infraestructura | AWS: 2 × EC2 t3.micro (primaria con Elastic IP + Nginx + 2 réplicas; secundaria con 1 réplica) · Terraform |
 | Pruebas | xUnit · Testcontainers (MongoDB/Redis) · dobles o emulación S3 |
 
 Las decisiones de arquitectura y las reglas transversales están en [`docs/constitution.md`](docs/constitution.md). El manual operativo de agentes y convenciones está en [`AGENTS.md`](AGENTS.md).
@@ -234,7 +234,7 @@ dotnet test tests/UtttGo.SecurityTests/UtttGo.SecurityTests.csproj
 
 ## Despliegue en la EC2 (AWS)
 
-La instancia (EC2 t3.micro, Elastic IP `3.129.142.54`, Ubuntu 24.04) ejecuta el stack con Docker Compose: **2 réplicas de la API** detrás de **Nginx** (balanceo local) y **Redis 7** solo en la red interna. `setup.sh` instala Docker, Docker Compose y Certbot, despliega el stack y emite el TLS:
+El despliegue son **dos EC2 t3.micro** (Ubuntu 24.04) en `us-east-2` (DEC-025). La **primaria** (Elastic IP `3.129.142.54`) ejecuta Docker Compose con **2 réplicas de la API**, **Nginx** con TLS y **Redis 7** con contraseña, publicado solo en su IP privada. La **secundaria** ejecuta **1 réplica** de la API y usa el Redis de la primaria por IP privada. Nginx de la primaria reparte entre sus réplicas y la secundaria. Detalle y limitaciones en `infra/terraform/README.md` y `PROJECT_STATUS.md` § 4.3. `setup.sh` instala Docker, Docker Compose y Certbot, despliega el stack y emite el TLS:
 
 ```bash
 # En la instancia, con el repositorio clonado (TLS por defecto: 3.129.142.54.nip.io, gratis)

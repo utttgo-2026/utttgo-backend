@@ -15,7 +15,7 @@
 
 - **Runtime:** .NET 10 LTS, C# 14, ASP.NET Core 10.
 - **Arquitectura:** monolito modular con fronteras por módulo.
-- **Nube:** Amazon AWS, región `us-east-2`. Cómputo en **una EC2 t3.micro** (Ubuntu 24.04) con Elastic IP (DEC-018).
+- **Nube:** Amazon AWS, región `us-east-2`. Cómputo en **dos EC2 t3.micro** (Ubuntu 24.04): primaria con Elastic IP y secundaria en otra zona (DEC-025, aplicada y verificada 2026-12-10).
 - **Balanceo:** Nginx en la instancia con **2 réplicas Docker Compose** de la API («dos instancias» del PDF académico a costo $0). La API es stateless.
 - **IaC:** Terraform con proveedor AWS en `infra/terraform`.
 - **Datos:** MongoDB Atlas con `MongoDB.Driver`.
@@ -308,7 +308,7 @@ Flujo obligatorio:
 
 ## 9. Despliegue y operación
 
-- **Una EC2 t3.micro** (Ubuntu 24.04) con **Elastic IP fija**; costo objetivo $0 (Free Tier). Nginx en la instancia reparte tráfico entre **2 réplicas Docker Compose** de la API; el requisito académico de «dos instancias» se cumple internamente (DEC-018).
+- **Dos EC2 t3.micro** (Ubuntu 24.04): primaria (`Role=primary`) con **Elastic IP fija**, Nginx con TLS, Redis y 2 réplicas Docker Compose de la API; secundaria (`Role=secondary`) con 1 réplica. Nginx de la primaria reparte entre sus réplicas y la secundaria por IP privada. El coste ya no es $0 (DEC-025, constitución v2.10).
 - API stateless; estado efímero en Redis (contenedor del mismo Compose).
 - SignalR con backplane Redis para las 2 réplicas.
 - Terraform en `infra/terraform` (proveedor AWS, región `us-east-2`):

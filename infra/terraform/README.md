@@ -1,30 +1,57 @@
 # Terraform — UTTT-GO Backend en AWS
 
-IaC del stack de DEC-018/020/021 (región `us-east-2`, cuenta de desarrollo).
+IaC del stack de DEC-018/020/021/025 (región `us-east-2`, cuenta de desarrollo).
+
+## Topología desplegada (DEC-025, aplicada y verificada el 2026-12-10)
+
+| Rol | Nombre | Instancia | Zona | IP privada | IP pública |
+|---|---|---|---|---|---|
+| `primary` | `utttgo-dev-api` | `i-0394b36c6c435e08d` | `us-east-2b` | `172.31.24.239` | `3.129.142.54` (EIP) |
+| `secondary` | `utttgo-dev-api-2` | `i-0c4781c714ac72be4` | `us-east-2a` | `172.31.1.219` | `3.16.207.151` |
+
+- **Primaria**: Nginx con TLS (Let's Encrypt), Redis con `requirepass` publicado
+  solo en su IP privada, y 2 réplicas de la API. Es el único punto de entrada
+  público.
+- **Secundaria**: 1 réplica de la API, sin Nginx ni TLS. Usa el Redis de la
+  primaria por IP privada (`REDIS_PRIVATE_HOST`) y publica la API solo en su IP
+  privada (`NODE_BIND_IP`, puerto 8080).
+- **Balanceo**: Nginx en la primaria reparte entre `api` (sus réplicas) y
+  `172.31.1.219:8080` (`SECONDARY_API_UPSTREAM`).
+- **Limitaciones declaradas**: la primaria y su Redis son puntos únicos. Si la
+  primaria cae, la URL pública y el Redis compartido caen con ella, y la
+  secundaria deja de servir tráfico público. El estado de Terraform es local.
 
 ## Recursos declarados
 
 | Recurso | Nombre | Notas |
 |---|---|---|
-| EC2 | `utttgo-dev-api` | t3.micro, Ubuntu 24.04, IMDSv2 (hop limit 2) |
-| Elastic IP | `3.129.142.54` | fija, asociada a la instancia |
-| Security Group | `utttgo-api-dev-*` | ingress **80/443**; el 22 está cerrado (administración por SSM) |
+| EC2 (×`api_node_count`) | `utttgo-dev-api` (índice 0), `utttgo-dev-api-2` (índice 1) | t3.micro, Ubuntu 24.04, IMDSv2 (hop limit 2); tag `Role` = `primary`/`secondary` |
+| Elastic IP | `3.129.142.54` | fija, asociada a la primaria (índice 0) |
+| Security Group | `utttgo-api-dev-*` | ingress **80/443** desde Internet; **6379 y 8080 solo desde el propio SG** (DEC-025); el 22 está cerrado (administración por SSM) |
 | S3 | `utttgo-images-*` | privado, Block Public Access, SSE, CORS estricto (vacío por defecto) |
 | IAM | rol de la instancia + `utttgo-dev-github-actions-deploy` | CloudWatch Logs, SSM y S3 mínimo para `staging/*`; CI no recibe S3 |
 | CloudWatch Logs | `/utttgo/api/dev` | alimentado por el driver `awslogs` de Docker (DEC-021) |
-| CloudWatch/SNS | `${project}-${environment}-alerts` | CPU EC2, status check y filtros de 5xx, latencia, FCM, Redis/Mongo; suscripción `alert_email` |
+| CloudWatch/SNS | `${project}-${environment}-alerts` | CPU EC2 y status check por instancia (dos alarmas cada una); filtros de 5xx, latencia, FCM, Redis/Mongo; suscripción `alert_email` |
 | SSM | `utttgo-dev-deploy` | documento de despliegue ejecutado por CD-1 |
 | Budget | `utttgo-dev-zero-cost-guard` | COST mensual, umbral 0 %, `prevent_destroy` |
 
 ## Bootstrap y estado remoto
 
-Primero crea manualmente el bucket versionado y la tabla de locks desde
-`infra/terraform/bootstrap/`, usando su estado local separado. Después migra el
-estado del stack principal según [la guía de migración](../../docs/infra/terraform-state-migration.md).
+**Estado real (2026-12-10):** el estado del stack principal es **local**
+(`infra/terraform/terraform.tfstate`, ignorado por Git). El bucket y la tabla de
+locks del bootstrap **no se han creado**, así que la migración a S3 descrita en
+[la guía](../../docs/infra/terraform-state-migration.md) sigue pendiente. El
+bloque `backend "s3" {}` de `main.tf` no se puede inicializar sin ella: la
+aplicación de DEC-025 se hizo con un `backend_override.tf` temporal (backend
+`local`) que se borró después; no queda en el repositorio.
 
-El stack principal usa el backend S3 sin valores hardcodeados. Siempre se deben
-pasar `bucket`, `key`, `region`, `dynamodb_table` y `encrypt` mediante
-`-backend-config`.
+Antes de usar el backend S3, crea el bucket versionado y la tabla de locks desde
+`infra/terraform/bootstrap/`, con su estado local separado. Luego migra el estado
+según la guía. Siempre pasa `bucket`, `key`, `region`, `dynamodb_table` y `encrypt`
+mediante `-backend-config`.
+
+Copia de seguridad del estado local: `terraform.tfstate.bak-manual` (creada antes
+de la aplicación de DEC-025). Es un artefacto local, ignorado por Git.
 
 ## Uso
 
@@ -111,6 +138,13 @@ aws logs tail /utttgo/api/dev --since 10m
   `Ingress` y se corrige en el próximo reemplazo consciente de la instancia.
 - `ami` y `user_data` están en `ignore_changes`: cambiarlos obligaría a recrear
   la instancia. El rollover de AMI se decide en una ventana de mantenimiento.
+- `api_node_count` (por defecto 2) decide cuántas EC2 existen. Ponerlo en 1 con
+  el estado actual destruiría la secundaria; la primaria no se toca.
+- Los bloques `moved` de `main.tf` conservan la primaria (antes `aws_instance.api`,
+  ahora `aws_instance.api[0]`) y sus alarmas. Quítalos solo después de que el estado
+  de todos los entornos ya los haya aplicado.
+- La secundaria va en `us-east-2a` (`secondary_availability_zone`) porque la
+  primaria existente está en `us-east-2b`.
 - Mientras no se ejecute la migración, el estado existente sigue siendo local y
   está fuera de Git. Después de migrar, el stack principal usa S3 con locking
   DynamoDB; el bootstrap conserva su estado local independiente.

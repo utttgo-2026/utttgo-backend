@@ -61,15 +61,15 @@ La auditoría de `JWT_SECRET` no encontró referencias en `infra/ssm/` ni en `sc
 
 ## 1. Stack, estructura y despliegue
 
-> **Multi-EC2 (DEC-025, aprobada en constitución v2.10 el 2026-12-10):** el código para dos instancias está en la rama `feat/multi-ec2-deployment` (PR #109). **Terraform y los `.env` aún no se han aplicado**; hasta que el propietario lo haga, la infraestructura desplegada sigue siendo una sola EC2 (DEC-018). Cuando se aplique, la primaria (`Role=primary`, `us-east-2b`) conserva la EIP, Nginx, TLS, Redis y 2 réplicas; la secundaria (`Role=secondary`, `us-east-2a`) corre 1 réplica de la API y usa el Redis de la primaria por IP privada con contraseña (`REDIS_PASSWORD`). El Security Group permite 6379 y 8080 solo entre nodos. MongoDB Atlas es compartido. El balanceo es Nginx en la primaria: `api` (sus réplicas locales) más la IP privada de la secundaria. Es **alta disponibilidad parcial**: si la primaria cae, la URL pública cae con ella, y Redis sigue siendo punto único. Un despliegue por SSM recorre primero la primaria y después la secundaria.
+> **Multi-EC2 (DEC-025, aprobada en constitución v2.10 y aplicada/verificada en producción el 2026-12-10):** dos EC2 `t3.micro` en `us-east-2`. Primaria `i-0394b36c6c435e08d` (`Role=primary`, `us-east-2b`, IP privada `172.31.24.239`, EIP `3.129.142.54`): Nginx con TLS, Redis con `requirepass` publicado solo en su IP privada, y 2 réplicas de la API. Secundaria `i-0c4781c714ac72be4` (`Role=secondary`, `us-east-2a`, IP privada `172.31.1.219`, IP pública `3.16.207.151`): 1 réplica de la API, sin Nginx ni TLS, con Redis por IP privada. Balanceo: Nginx de la primaria reparte entre sus réplicas y `172.31.1.219:8080` (verificado con el access log). El SG permite 6379 y 8080 solo entre nodos. MongoDB Atlas es compartido. CD-1 `cd-deploy.yml` (run `48668253179`, success) desplegó el commit `aef70bb` en ambos nodos. **Limitaciones:** la primaria es punto único de entrada y de Redis; si cae, la URL pública y la blacklist/rate limit de `/auth` caen con ella. El estado de Terraform es local; el backend S3 no existe todavía.
 
 | Elemento | Estado real |
 |---|---|
 | Runtime | .NET 10 con SDK **10.0.400 (estable, no preview)**, C# 14, ASP.NET Core 10, monolito modular en un único proyecto API. |
 | Paquetes de la API | `FluentValidation 12.0.0`, `MongoDB.Driver 3.11.0`, `StackExchange.Redis 2.7.27`, `System.IdentityModel.Tokens.Jwt 8.3.1`, `Microsoft.AspNetCore.OpenApi 10.0.9`, `Microsoft.OpenApi 2.7.5`, `FirebaseAdmin 3.4.0`, `AWSSDK.S3` y `AWSSDK.Rekognition`. SignalR y el backplane de chat siguen pendientes. |
 | Pruebas | `xUnit 2.9.3`, `FluentAssertions 6.12.2`, `Microsoft.AspNetCore.Mvc.Testing 10.0.9`, `Testcontainers 4.16.0` (`Testcontainers.MongoDb`/`Testcontainers.Redis`). La suite E2E (`tests/UtttGo.IntegrationTests/EndToEnd`) levanta **MongoDB 7 y Redis 7 reales** en contenedores y dobla solo las fronteras externas de autenticación (Supabase/JWT/blacklist). |
-| Nube | AWS `us-east-2`: 1 × EC2 t3.micro (Ubuntu 24.04) + EIP `3.129.142.54`, Security Group **solo 80/443** (22 cerrado), S3 privado con CORS estricto (sin reglas por defecto), IAM Instance Profile, CloudWatch Logs, Systems Manager, Budget con alerta institucional. Terraform **aplicado por el propietario** (DEC‑018/020/021). |
-| Contenedores | `docker-compose.yml`: `api` con `deploy.replicas: 2`, `redis:7-alpine` sin puertos publicados en red interna (`noeviction` + AOF), `nginx:alpine` con 80/443, `mongo:7` solo en perfil `local`. `docker-compose.prod.yml` (solo EC2) añade el driver `awslogs` para publicar los logs en `/utttgo/api/dev`. |
+| Nube | AWS `us-east-2`: 2 × EC2 t3.micro (Ubuntu 24.04): primaria con EIP `3.129.142.54` y secundaria `3.16.207.151` (DEC-025). Security Group con **80/443** desde Internet, **6379 y 8080 solo entre nodos**, 22 cerrado; S3 privado con CORS estricto (sin reglas por defecto), IAM Instance Profile, CloudWatch Logs, Systems Manager, Budget con alerta institucional. Terraform **aplicado por el propietario** (DEC‑018/020/021). |
+| Contenedores | `docker-compose.yml`: `api` con `deploy.replicas: 2`, `redis:7-alpine` sin puertos publicados en red interna (`noeviction` + AOF), `nginx:alpine` con 80/443, `mongo:7` solo en perfil `local`. `docker-compose.prod.yml` (solo EC2) añade el driver `awslogs` para publicar los logs en `/utttgo/api/dev`, Redis con `requirepass` publicado en `REDIS_BIND_IP` y `REDIS_URL` autenticada. `docker-compose.node2.yml` (secundaria) ejecuta 1 réplica de la API publicada en `NODE_BIND_IP:8080`. |
 | Estado en la instancia | **Operativo según evidencia del 2026-11-25**: CD #241 asociado a PR #58 y `GET /health` `200` con MongoDB y Redis saludables. El texto histórico de caída desde el 2026-11-18 queda superado por esta evidencia y no debe usarse como estado actual. |
 | CI/CD | `ci-1.yml` y `cd-deploy.yml` mantienen los gates de restore, formato, build, tres suites, Gitleaks, publicación de imagen y despliegue por SSM. **CD #241 (PR #58) está registrado como despliegue vigente**; la evidencia productiva de este corte confirma `/health` `200`, pero no cierra por sí sola las pruebas funcionales autenticadas de cada ruta. |
 | Logs | La salida de `api`, `nginx` y `redis` llega a CloudWatch Logs (`/utttgo/api/dev`, streams `api`/`nginx`/`redis`) por el driver `awslogs` de Docker con el Instance Profile (DEC‑021). En la EC2 `docker compose logs` **no** está disponible: `aws logs tail /utttgo/api/dev`. |
@@ -188,6 +188,26 @@ Además, contra **MongoDB 7 real** (contenedor local) se validó el diseño del 
 Evidencia de la Fase 1 de pedidos (2026-11-16, rama `feature/orders-phase1-p1`): compra completa con Mongo real (alta de vendedor, producto, compra, reserva de stock, `/orders/mine`, detalle del comprador y del vendedor, `404` para un tercero y auditoría `Created`), **carrera de `Idempotency-Key`** (dos compras simultáneas con la misma clave → un `201`, un `200`, un solo pedido y el stock reservado una vez) y **carrera de stock** (dos compradores simultáneos sobre una unidad → un `201` y un `400 INSUFFICIENT_STOCK`, stock final `0`, sin sobreventa).
 
 Evidencia de la Fase 2 de pedidos (2026-11-16, rama `feature/orders-phase2-status-qr`): ciclo completo con Mongo y Redis reales `Pending → Accepted → InPreparation → Ready → delivery-token → delivery-confirmations` (`Delivered` con `deliveredAt`, `completedAt`, `version = 5`, hash SHA-256 del token en el documento y stock comprometido), cancelación con devolución del stock y **carrera de `version`** (dos `PATCH /status` simultáneos con la misma versión → un `200` y un `409 ORDER_VERSION_CONFLICT`).
+
+### 4.3 Verificación multi-EC2 (DEC-025, 2026-12-10)
+
+| Comprobación | Evidencia (2026-12-10, UTC) |
+|---|---|
+| Instancias `running` en zonas distintas | `describe-instances` en `us-east-2`: primaria `i-0394b36c6c435e08d` en `us-east-2b`; secundaria `i-0c4781c714ac72be4` en `us-east-2a`; ambas `t3.micro`. |
+| PR fusionado | PR #109, merge `aef70bb` (22:55 UTC). |
+| CD en verde | `cd-deploy.yml` run `48668253179`, `success`, sobre `main`. Desplegó `aef70bb` en la primaria (2/2 réplicas sanas, TLS ok) y en la secundaria (1/1 réplica sana). |
+| Salud pública | `https://3.129.142.54.nip.io/health` → `200` `{"status":"Healthy","checks":{"mongodb":"Healthy","redis":"Healthy"}}`. |
+| Salud interna secundaria | `http://172.31.1.219:8080/health` → `200` `Healthy` (MongoDB y Redis), consultado por SSM. |
+| Redis con contraseña | `redis-cli` sin credenciales devuelve `NOAUTH Authentication required.` |
+| Balanceo | 12 peticiones públicas a `/health`: el access log de Nginx de la primaria reparte entre `172.31.1.219:8080` (secundaria) y las réplicas locales (`api`). Las últimas 12 peticiones del log: 5 hacia `172.31.1.219:8080` (secundaria) y 7 hacia las réplicas locales de la primaria (`172.18.0.3` y `172.18.0.5`). Todas `200`. |
+
+Discrepancia conocida: la línea `SHA desplegado en la instancia` del log de CD muestra
+`13517663…` para ambos nodos. El `deployed_sha` se extrae del último hash de 40 caracteres de la
+salida SSM, y ese hash no es el commit. El SHA real de cada nodo (`git rev-parse HEAD`) es
+`aef70bb` (ver las líneas `SHA desplegado (git rev-parse HEAD)` del mismo log). Corregir la extracción en `cd-deploy.yml` es trabajo pendiente.
+
+La configuración activa de Nginx se comprobó con `nginx -T` en el contenedor de la primaria, que vuelca y valida la configuración.
+La conexión de la secundaria a MongoDB Atlas la confirma su `/health`.
 
 ## 5. Documentación SDD presente
 
